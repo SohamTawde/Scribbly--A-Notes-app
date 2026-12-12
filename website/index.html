@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fffcf5">
+  <title>Scribbly — Notes, sketches and voice memos for Android</title>
+  <meta name="description" content="Write a note, sketch an idea, record your voice or pull text from a photo. Try Scribbly’s interactive pinboard and drawing pad. Free and open source for Android.">
+  <link rel="icon" href="mark.svg">
+  <link rel="preload" href="fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/caveat.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="scribbly.js"></script>
+</head>
+<body id="top">
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+  <symbol id="pencil" viewBox="0 0 24 24"><path d="M4 15 16 3q1-1 2 0l3 3q1 1 0 2L9 20l-6 1Zm10-10 5 5M4 15l5 5"/></symbol>
+  <symbol id="android" viewBox="0 0 24 24"><path d="M3 17a9 9 0 0 1 18 0ZM6 5l3 4m9-4-3 4"/><path d="M8 13h.1m7.9 0h.1" stroke-width="2.6"/></symbol>
+  <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .8a11.5 11.5 0 0 0-3.6 22.4c.5.1.8-.2.8-.6v-2.2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1.1-.7 0-.7 0-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.4 1 .1-.8.4-1.3.8-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.7.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.2c0 .4.2.7.8.6A11.5 11.5 0 0 0 12 .8Z"/></symbol>
+  <symbol id="star" viewBox="0 0 40 40"><path d="M20 3v34M3 20h34M8 8l24 24M8 32 32 8" stroke-width="5"/></symbol>
+  <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/></symbol>
+</svg>
+<div class="page-top">
+  <header class="wrap">
+    <a class="brand" href="#top"><img src="mark.svg" width="48" height="48" alt="">Scribbly</a>
+    <nav id="nav" aria-label="Main navigation">
+      <a href="#features">Features</a>
+      <a href="#playground">Playground</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <a class="github button" href="https://github.com/SohamTawde/Scribbly--A-Notes-app"><svg aria-hidden="true"><use href="#github"/></svg>GitHub<svg class="out" aria-hidden="true"><use href="#arrow"/></svg></a>
+    <button id="menu" aria-label="Navigation" aria-expanded="false" aria-controls="nav"><span></span></button>
+  </header>
+  <main>
+    <section class="hero wrap" aria-label="Scribbly for Android">
+      <div class="pitch">
+        <div class="platform"><svg aria-hidden="true"><use href="#android"/></svg> Free &amp; open source for Android</div>
+        <h1>All your ideas,<br>in one place.<svg viewBox="0 0 450 34" aria-hidden="true"><path d="M5 23Q172 -4 443 10Q220 7 80 30"/></svg></h1>
+        <p>Jot down a thought, sketch a little, or record a voice note. Scribbly keeps it all together on your Android phone.</p>
+        <div class="actions">
+          <a class="button primary" href="#playground"><svg aria-hidden="true"><use href="#pencil"/></svg>Try the playground</a>
+          <a class="more" href="#features">Explore features <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        </div>
+      </div>
+      <div class="board" aria-label="Interactive sample notes" role="group">
+        <span class="hint" aria-hidden="true">Drag me!
+          <svg viewBox="0 0 98 65"><path d="M5 6q59-8 50 21c-11 22-35-5-13-10 22-6 42 13 41 40m-12-9 12 11q5-8 10-18"/></svg>
+        </span>
+        <svg class="burst" viewBox="0 0 75 58" aria-hidden="true"><path d="m9 40 22 6M21 13l21 19M55 5l1 19"/></svg>
+        <svg class="spark" viewBox="0 0 70 88" aria-hidden="true"><path d="M31 7q-4 26-23 30 22 3 24 30 5-26 22-30Q34 33 31 7Z" fill="#ffcf40"/><path d="M56 60q-1 10-9 12 9 2 9 12 2-10 10-12-9-2-10-12Z" fill="#ffcf40"/></svg>
+        <div class="note todo">
+          <button class="grip" aria-label="Move weekend checklist" aria-describedby="drag-help"><span class="pin"></span></button>
+          <h2>Weekend plans</h2>
+          <label><input type="checkbox" checked><span>Buy flowers</span></label>
+          <label><input type="checkbox"><span>Call Grandma</span></label>
+          <label><input type="checkbox"><span>Finish my book</span></label>
+          <svg class="heart" viewBox="0 0 70 52" aria-hidden="true"><path d="M28 46C21 31-1 24 5 11 11-2 28 8 30 19 53-8 66 10 51 24L28 46Z"/></svg>
+        </div>
+        <div class="note sketch">
+          <button class="grip" aria-label="Move cat sketch" aria-describedby="drag-help"><span class="tape"></span></button>
+          <svg viewBox="0 0 240 183" aria-hidden="true" class="cat">
+            <path d="M72 98q-14-12-9-41l1-35q3-6 35 19 19-7 40-1l24-22q6-6 7 12l4 32q8 28-12 41-6 5-17 8 8 10 12 33l1 14q-1 11-17 8-13-2-22 0l-45 1q-16-1-8-24l12-36Z" fill="#fffbf1"/>
+            <path d="M86 109q26 11 59 2M70 146c-12-20-28-18-33-36-4-16-22-9-15 9 6 15 27 24 27 31 0 13-18 9-14 18q6 8 35-4" fill="#fffbf1"/>
+            <path d="M94 137q-2 24-8 25m49-25q0 20 7 25m-33-3 2 6m-12-5 1 5m21-1-1-6"/>
+            <path d="M89 70q-1-11 2-11t0 12zm51-1q-2-11 2-11 3 0 1 12Z" fill="currentColor"/>
+            <path d="M112 75q2 3 7 0l-4 4Z" fill="currentColor"/>
+            <path d="M115 78q-7 12-13 2m13-2q7 12 13 1M50 69l25 5m-25 9 25-1m80-7 29-7m-28 14 30 3"/>
+            <path d="M74 42V33l10 6m66-1 12-11-2 16M79 83l-3 6m10-6-3 6m62-7-2 6m9-6-2 5" stroke="#f38983" stroke-width="4"/>
+            <path d="M194 42q-2-12 18-11m-14 20 20-1m-24 9 14 6M42 49l-9-9m-1 19-14-4" stroke-width="3"/>
+          </svg>
+          <span>little guy :)</span>
+        </div>
+        <div class="note audio">
+          <button class="grip" aria-label="Move audio note" aria-describedby="drag-help"><span class="clip"></span></button>
+          <h2><svg aria-hidden="true"><use href="#mic"/></svg>Melody idea</h2>
+          <div class="player">
+            <button id="play" aria-label="Play sample melody"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 20 12 7 20Z"/></svg></button>
+            <div class="wave" aria-hidden="true"></div>
+            <span id="time">0:08</span>
+          </div>
+        </div>
+        <svg class="loop" viewBox="0 0 160 100" aria-hidden="true"><path d="M3 18c20 81 107 25 75 12C41 15 46 90 137 80m-21-15 24 15-22 15"/></svg>
+        <span id="drag-help" class="sr">Drag the paper or use arrow keys on its fastener to move it. Press Home to reset.</span>
+      </div>
+    </section>
+    <div class="ribbon" aria-hidden="true"><div>
+      <span>Text notes</span><svg><use href="#star"/></svg><span>Sketches</span><svg><use href="#star"/></svg><span>Voice memos</span><svg><use href="#star"/></svg><span>Photo notes</span><svg><use href="#star"/></svg><span>Reminders</span><svg><use href="#star"/></svg><span>Private vault</span>
+    </div></div>
+    <section id="features" class="wrap features">
+      <div class="feature-copy">
+        <h2>More than a <br>blank page.</h2>
+        <div class="options" role="group" aria-label="Explore Scribbly features">
+          <button data-panel="capture" aria-pressed="true">Capture a thought <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+          <button data-panel="photo" aria-pressed="false">Pull text from photos <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+          <button data-panel="tasks" aria-pressed="false">Remember the little things <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+          <button data-panel="vault" aria-pressed="false">Lock a private note <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+        </div>
+      </div>
+      <div class="examples" aria-live="polite">
+        <article id="capture">
+          <div class="sample stack" aria-hidden="true"><div class="stub">✎</div><div class="stub">Aa</div><div class="stub"><svg><use href="#mic"/></svg></div></div>
+          <h3>Start with what you have.</h3><p>Type a few words, sketch a shape, or record your voice. Use tags and search to find the idea again.</p>
+        </article>
+        <article id="photo" hidden>
+          <div class="sample scan" aria-hidden="true"><div class="receipt">Banana bread<br>3 ripe bananas<br>2 cups flour</div></div>
+          <h3>Skip the retyping.</h3><p>Take a photo of a recipe or pick one from your gallery. Scribbly recognizes the text on your phone so you can edit it.</p>
+        </article>
+        <article id="tasks" hidden>
+          <div class="sample reminder" aria-hidden="true"><div>Pick up oat milk<br><small>When I get to the store</small></div></div>
+          <h3>Pin it for later.</h3><p>Put a task on your pinboard and set a time or place for a reminder. Check it off when you’re done.</p>
+        </article>
+        <article id="vault" hidden>
+          <div class="sample lock" aria-hidden="true"><svg viewBox="0 0 170 160"><rect x="37" y="12" width="104" height="136" rx="10" fill="#fffdf7" transform="rotate(9 79 80)"/><path d="M57 35h58M54 49h40M51 64h27"/><path d="M81 91V72a24 24 0 0 1 48 0v19" stroke-width="9"/><rect x="65" y="85" width="80" height="60" rx="13" fill="#ffcf40"/><circle cx="105" cy="110" r="6" fill="currentColor"/><path d="M105 112v12" stroke-width="6"/></svg></div>
+          <h3>Keep it to yourself.</h3><p>Move a note out of your main list and into the private vault. Unlock it with your phone’s authentication prompt.</p>
+        </article>
+      </div>
+    </section>
+    <section id="playground">
+      <div class="wrap studio">
+        <div>
+          <h2>Give it a <br>scribble.</h2>
+          <p>Try a quick note or a freehand sketch right here. Download a copy to keep it.</p>
+          <p class="fine">This web demo stays in your tab. It clears when you reload.</p>
+        </div>
+        <div class="pad">
+          <div class="tools">
+            <div class="modes" role="group" aria-label="Note type">
+              <button data-mode="write" aria-pressed="true">Write</button>
+              <button data-mode="draw" aria-pressed="false">Sketch</button>
+            </div>
+            <button id="undo" disabled>Undo</button>
+            <button id="clear" disabled>Clear</button>
+          </div>
+          <div class="paper">
+            <textarea maxlength="3000" placeholder="A thought worth keeping…" aria-label="Try writing a note"></textarea>
+            <canvas hidden width="1200" height="660" aria-label="Draw with a mouse, pen or finger"></canvas>
+          </div>
+          <div class="pad-footer">
+            <div id="colors" role="group" aria-label="Ink color">
+              <button style="--ink-color:#241f35" aria-label="Black" aria-pressed="true"></button>
+              <button style="--ink-color:#6640db" aria-label="Purple" aria-pressed="false"></button>
+              <button style="--ink-color:#cf3c63" aria-label="Red" aria-pressed="false"></button>
+              <button style="--ink-color:#007668" aria-label="Green" aria-pressed="false"></button>
+            </div>
+            <button id="save-note" disabled><svg aria-hidden="true"><use href="#save"/></svg>Download</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="faq" class="wrap faq">
+      <h2>Questions?</h2>
+      <div>
+        <details><summary>How can I get Scribbly?</summary><p>Scribbly is available as Android source code. Clone the <a href="https://github.com/SohamTawde/Scribbly--A-Notes-app">GitHub repository</a>, open the project in Android Studio, let Gradle sync, then run it on your phone or emulator.</p></details>
+        <details><summary>Can I use it offline?</summary><p>You can write, sketch and browse notes stored on your device without a connection. Voice recognition and other Android services may need a connection depending on your phone.</p></details>
+        <details><summary>Does the playground sync with my phone?</summary><p>No. The playground is a separate browser demo. Download your writing as a text file or your drawing as a PNG before closing the page.</p></details>
+        <details><summary>Is Scribbly free?</summary><p>Yes. The Android app is open source under the <a href="https://github.com/SohamTawde/Scribbly--A-Notes-app/blob/main/LICENSE">MIT license</a>.</p></details>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a href="#top" class="brand"><img src="mark.svg" width="40" height="40" alt="">Scribbly</a>
+    <span>Made by <a href="https://github.com/SohamTawde">Soham Tawde</a></span>
+    <a href="https://github.com/SohamTawde/Scribbly--A-Notes-app">View on GitHub ↗</a>
+  </footer>
+</div>
+</body>
+</html>
