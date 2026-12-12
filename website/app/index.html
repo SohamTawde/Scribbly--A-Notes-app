@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Scribbly — My notes</title>
+  <link rel="icon" href="../mark.svg">
+  <link rel="stylesheet" href="workspace.css">
+  <script defer src="workspace.js"></script>
+</head>
+<body>
+  <button id="shade" aria-label="Close sidebar" hidden></button>
+  <aside id="sidebar">
+    <div class="logo"><img src="../mark.svg" alt="">Scribbly</div>
+    <button class="primary new" data-new="text" title="New note (Ctrl+N)"><i data-icon="plus"></i>New note</button>
+    <nav aria-label="Library" id="navigation"></nav>
+    <section class="tags">
+      <h2>Tags</h2>
+      <div id="labels"></div>
+    </section>
+    <div class="sidebar-base">
+      <button id="settings"><i data-icon="gear"></i>Settings</button>
+      <div class="local"><i data-icon="drive"></i><span id="storage">Local storage</span></div>
+    </div>
+  </aside>
+  <main>
+    <header>
+      <button id="menu" class="icon" aria-label="Show sidebar"><i data-icon="menu"></i></button>
+      <label class="search"><i data-icon="search"></i><input id="query" type="search" placeholder="Search notes and tags" aria-label="Search notes and tags"><kbd>/</kbd></label>
+      <button class="icon" id="theme" aria-label="Toggle dark mode"></button>
+      <button class="icon" id="view" aria-label="Switch view"></button>
+    </header>
+    <div class="workspace">
+      <div class="heading">
+        <h1 id="title">My notes</h1>
+        <button id="sort" title="Switch sort order"><i data-icon="sort"></i><span>Last edited</span></button>
+      </div>
+      <div class="quick" aria-label="Create">
+        <button data-new="text"><i data-icon="pen"></i>Text note</button>
+        <button data-new="list"><i data-icon="check"></i>Checklist</button>
+        <button data-new="sketch"><i data-icon="brush"></i>Sketch</button>
+        <button data-new="audio"><i data-icon="mic"></i>Audio</button>
+        <button data-new="image"><i data-icon="image"></i>Image</button>
+      </div>
+      <div id="notes" aria-label="Notes"></div>
+    </div>
+  </main>
+  <dialog id="editor" aria-label="Note editor">
+    <div class="modal-top"><strong id="kind"></strong>
+      <button id="pin" class="icon" aria-label="Pin note" aria-pressed="false"><i data-icon="pin"></i></button>
+      <button id="close" class="icon" aria-label="Close editor"><i data-icon="x"></i></button>
+    </div>
+    <input id="name" placeholder="Title" aria-label="Note title" maxlength="150" autofocus>
+    <section id="list-editor" hidden>
+      <div id="tasks"></div>
+      <button id="add-task"><i data-icon="plus"></i>Add item</button>
+    </section>
+    <section id="drawing" hidden>
+      <canvas width="960" height="540" aria-label="Sketch with your mouse, finger or pen"></canvas>
+      <div class="row"><input aria-label="Pen color" id="pen" type="color" value="#2b233c"><input type="range" min="2" max="28" value="6" id="size" aria-label="Pen width">
+      <button id="undo">Undo</button><button id="erase">Clear</button></div>
+    </section>
+    <section id="media" hidden>
+      <div id="attachment"></div>
+      <div class="row">
+        <button id="choose" class="secondary">Choose file</button>
+        <input type="file" id="file" hidden>
+        <button id="record" class="secondary">Record audio</button>
+        <span id="duration"></span>
+      </div>
+    </section>
+    <textarea id="body" rows="6" placeholder="Start writing…" aria-label="Note text"></textarea>
+    <label class="tag-input"><i data-icon="tag"></i><input id="tags" placeholder="Tags, separated by commas" aria-label="Tags" maxlength="200"></label>
+    <div class="row editor-footer"><div id="colors" role="group" aria-label="Note color"></div>
+      <button id="save" class="primary">Save note</button>
+    </div>
+    <p id="editor-error" role="alert"></p>
+  </dialog>
+  <dialog id="prefs" aria-label="Settings">
+    <div class="modal-top"><h2>Settings</h2><button class="icon" aria-label="Close settings" id="done"><i data-icon="x"></i></button></div>
+    <h3>Local library</h3>
+    <p>Your notes stay on this device. Clearing app or browser data removes them. Export a backup to keep a copy or move to another Scribbly web or Windows library.</p>
+    <p>Backups include attachments and trash in an unencrypted JSON file. Import adds new notes and skips existing IDs.</p>
+    <div class="row">
+      <button id="export" class="primary">Export backup</button>
+      <button id="import" class="secondary">Import backup</button>
+      <input id="backup" hidden type="file" accept=".json,application/json">
+    </div>
+    <p role="status" id="backup-status"></p>
+    <button id="samples">Remove example notes</button>
+  </dialog>
+  <dialog id="confirm" aria-labelledby="question">
+    <h2 id="question"></h2>
+    <p id="detail"></p>
+    <form method="dialog" class="row">
+      <button class="secondary" value="cancel" autofocus>Cancel</button>
+      <button class="primary" id="accept" value="ok">Confirm</button>
+    </form>
+  </dialog>
+  <div id="status" role="status" hidden></div>
+</body>
+</html>

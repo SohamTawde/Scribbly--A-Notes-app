@@ -1,82 +1,94 @@
-# ✏️ Scribbly — All Your Ideas in One Place
+<p align="center">
+  <img src="docs/banner.svg" alt="Scribbly — Notes, lists and little drawings" width="100%">
+</p>
 
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF.svg?logo=kotlin&logoColor=white)](https://kotlinlang.org)
-[![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM-4285F4.svg?logo=android&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![Material 3](https://img.shields.io/badge/Material%203-Expressive-FF7043.svg)](https://m3.material.io)
-[![Room Database](https://img.shields.io/badge/Room-SQLite-009688.svg)](https://developer.android.com/training/data-storage/room)
-[![Android](https://img.shields.io/badge/Android-SDK%2026%2B-3DDC84.svg?logo=android&logoColor=white)](https://developer.android.com)
+<p align="center">
+  <strong>One place for the grocery list, the half-finished melody, and the cat you drew during a meeting.</strong>
+</p>
 
-A modern, fluid, and expressive notes & productivity app built with **Jetpack Compose**, featuring rich multimedia capture, tactile floppy sticky-notes, a biometric vault, and hand-crafted vector animations.
+<p align="center">
+  <a href="#web">Web</a> &nbsp; · &nbsp;
+  <a href="#windows">Windows</a> &nbsp; · &nbsp;
+  <a href="#android">Android</a> &nbsp; · &nbsp;
+  <a href="#backups">Backups</a> &nbsp; · &nbsp;
+  <a href="LICENSE">MIT license</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/dark.png">
+  <img src="docs/workspace.png" alt="Scribbly in a browser, with a pinned weekend checklist, a cat sketch and four pastel notes" width="100%">
+</picture>
+
+## Make it yours
+
+Start with a **checklist** for the weekend. Pin it, cross off the first errand, then open **Sketch** and draw what you want your new desk to look like. Give both notes the same tag to find them together later.
+
+On Windows and the web, you can switch between a grid and a list, sort by title or last edit, and search inside notes and checklist items. Archive finished work or move it to Trash, where it stays until you restore or permanently delete it.
+
+| | Web & Windows | Android |
+| --- | --- | --- |
+| Capture | Text, checklists, sketches, images and audio | Text, sketches, voice notes and photos with text recognition |
+| Organize | Pins, six colors, tags, archive and trash | Sticky pinboard, tags, search and reminders by time or place |
+| Storage | Separate local libraries with JSON backup and import | Local Room database and a private vault with device authentication |
+
+## Quick start
+
+[Download the source ZIP](https://github.com/SohamTawde/Scribbly--A-Notes-app/archive/refs/heads/main.zip) and extract it, or clone the project.
+
+```sh
+git clone https://github.com/SohamTawde/Scribbly--A-Notes-app.git
+cd Scribbly--A-Notes-app
+```
+
+### Web
+
+Open [website/app/index.html](website/app/index.html) from your **local copy** in a current browser. Keep the `website` folder together so the fonts and artwork load. The [product page](website/index.html) has a separate, temporary playground.
+
+For a stable local address, run the following from the repository root with Python 3, then open [localhost:8080/app/](http://localhost:8080/app/).
+
+```sh
+python -m http.server 8080 --bind 127.0.0.1 --directory website
+```
+
+> [!TIP]
+> Press **/** to search or **Ctrl + S** to save an open note. Choose **Settings → Remove example notes** for a clean start. Any example you edited stays in your library.
+
+### Windows
+
+Build on 64-bit Windows with Go 1.23 or newer, PowerShell, and the Microsoft Edge WebView2 Runtime. Fetching Go modules on the first build requires internet access.
+
+```powershell
+.\windows\build.ps1
+.\windows\build\Scribbly.exe
+```
+
+The [build script](windows/build.ps1) embeds the shared web workspace, fonts and artwork into the executable and creates `windows/build/Scribbly-Windows.zip`. The app runs without a local server. The library stays in your Windows profile, separate from the executable.
+
+### Android
+
+Open the project root in Android Studio with JDK 17 and Android SDK 36 installed. Let Gradle sync, then run the [app](app/) on a phone or emulator with Android 7.0 (API 24) or later.
+
+To install a debug build from PowerShell with a device connected, run `.\gradlew.bat installDebug`.
+
+## Backups
+
+**Each library lives on its own device.** There is no automatic sync. The Windows app and web app use IndexedDB, and each browser profile and site address has its own storage. Export a copy before clearing site data, changing addresses, or moving computers.
+
+1. Open **Settings → Export backup** in the Windows or web app.
+2. Keep the JSON file somewhere private. It includes attachments and trash, and is **unencrypted**.
+3. On the destination, choose **Settings → Import backup**. Existing IDs are skipped, so importing again will leave the destination’s edits intact.
+
+Android uses a separate format. The web and Windows apps accept attachments up to 12 MB each. Recording needs microphone permission and a supported browser or runtime. Use **Choose audio** to attach an existing recording.
+
+## Inside the project
+
+| Directory | What lives here |
+| --- | --- |
+| [app/](app/) | Native Android app built with Kotlin, Jetpack Compose and Room |
+| [website/app/](website/app/) | Shared note editor, sketch canvas and local library in HTML, CSS and JavaScript |
+| [windows/](windows/) | Go and Wails desktop shell, native backup dialog and Windows build tooling |
+| [website/](website/) | Product page, interactive playground, fonts and artwork |
 
 ---
 
-## ✨ Features
-
-### 📝 Multi-Format Note Taking
-- **Text Notes**: Rich text editing with Markdown-style formatting, tags, search, and instant color coding.
-- **Voice Notes**: In-app audio recording with real-time waveform visualizers and voice-to-text integration.
-- **Image & OCR Notes**: Camera & gallery imports with on-device text recognition (OCR) to turn photos of documents into editable text.
-- **Sketch & Doodle Notes**: Fluid drawing canvas with smooth pressure curves, stroke smoothing, and custom brush types.
-
-### 📌 Interactive Sticky-Note Pinboard ("Today's Tasks")
-- **Tactile Paper Physics**: Notes sway, tilt, and flop from their fasteners with realistic spring physics.
-- **Variety of Fasteners**: Push pins, silver thumbtacks, binder clips, colorful magnets, washi tape, and heart pins with randomized color assignments.
-- **Curled Paper Edges**: Subtle paper lift, corner curls, top lighting sheen, and realistic cast shadows.
-- **Reminders & Geofencing**: Time-based alerts and location-aware reminders.
-
-### 🔒 Biometric Private Vault
-- Secure vault locked behind Android BiometricPrompt (fingerprint / face unlock / device PIN).
-- Keep confidential notes, passwords, and sensitive ideas safe from prying eyes.
-
-### 🎬 Hand-Crafted Vector Launch Animation
-- Smooth 5.0-second opening storyboard sequence:
-  - 3D notebook landing bounce with accent bursts
-  - Digital stylus swooping in and tracing a continuous doodle in real-time coordinates
-  - Vibrant liquid splash background expansion into rich purple
-  - Spring-loaded typography badges and interactive **"Get Started"** button
-  - Continuous idle floating loop that keeps the canvas alive until user interaction
-
-### 🎨 Themes & Aesthetics
-- **Adaptive Dark / Light Mode**
-- **Mesh Gradient Glassmorphism Backgrounds**
-- **Material 3 Expressive Design System**
-
----
-
-## 🏗️ Architecture & Tech Stack
-
-- **UI**: 100% Jetpack Compose with Material 3 components
-- **Architecture**: MVVM (Model-View-ViewModel) + Unidirectional Data Flow (UDF)
-- **Local Database**: Room ORM (SQLite) with asynchronous Kotlin Coroutines & Flow
-- **Navigation**: Modern Navigation Compose with animated transitions
-- **Sensors & System APIs**: Android Biometrics, CameraX, AudioRecorder, Location / Geofencing
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-- Android Studio Hedgehog / Iguana / Ladybug or newer
-- JDK 17 or higher
-- Android device or emulator running **API 26+** (Android 8.0 Oreo or higher)
-
-### Build & Run
-1. Clone the repository:
-   ```bash
-   git clone <repo-url>
-   cd ANDRIO_APP
-   ```
-2. Open the project in **Android Studio**.
-3. Let Gradle sync and download dependencies.
-4. Run on your device:
-   ```bash
-   ./gradlew installDebug
-   ```
-
----
-
-## 📄 License & Copyright
-
-Copyright © 2026 **Soham Tawde**. All rights reserved.
-
-This project is licensed under the [MIT License](LICENSE).
+Made by [Soham Tawde](https://github.com/SohamTawde) · [MIT license](LICENSE) · [DM Sans](website/fonts/dm-sans-LICENSE.txt) and [Caveat](website/fonts/caveat-LICENSE.txt) under the SIL Open Font License.

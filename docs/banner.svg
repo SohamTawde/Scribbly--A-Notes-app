@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 330" width="1200" height="330" role="img" aria-labelledby="heading">
+  <title id="heading">Scribbly — Notes, lists and little drawings</title>
+  <style>
+    @media (prefers-reduced-motion:no-preference){
+      .float{animation:bob 4.8s ease-in-out infinite}
+      .second{animation-delay:-2s}
+      .ink{stroke-dasharray:640;animation:draw 5s ease-in-out infinite}
+    }
+    @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+    @keyframes draw{0%{stroke-dashoffset:640}33%,100%{stroke-dashoffset:0}}
+  </style>
+  <defs>
+    <pattern id="dots" width="21" height="21" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="1.1" fill="#b8996f" opacity=".29"/>
+    </pattern>
+    <pattern id="grid" width="19" height="19" patternUnits="userSpaceOnUse">
+      <path d="M0 19V0h19" fill="none" stroke="#a188d6" stroke-width="1" opacity=".48"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="330" rx="28" fill="#fffbef"/>
+  <rect width="1200" height="330" rx="28" fill="url(#dots)"/>
+  <g fill="#241c38" font-family="Arial, sans-serif">
+    <g transform="translate(73 88) scale(1.83)">
+  <g transform="rotate(-9 28 28)" stroke="#211a35" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="9" y="9" width="39" height="43" rx="7" fill="#211a35"/>
+    <path fill="#ffda58" d="M12 7h27a6 6 0 0 1 6 6v23L34 48H12a6 6 0 0 1-6-6V13a6 6 0 0 1 6-6Z"/>
+    <path d="M34 48V37h11" fill="#fff7ce"/>
+    <path d="M15 3v9M25 3v9M35 3v9M14 28q2-11 9-6c5 4-5 13-2 7q6-9 12-4l4 2" fill="none"/>
+  </g>
+</g>
+    <text x="191" y="176" font-size="108" font-weight="bold" letter-spacing="-7">Scribbly</text>
+    <path class="ink" d="M197 202Q328 184 577 198Q403 193 310 208" fill="none" stroke="#ffcb32" stroke-width="8" stroke-linecap="round"/>
+    <text x="82" y="255" font-size="29" letter-spacing="-.8">Notes, lists and little drawings.</text>
+  </g>
+  <g stroke="#28203b" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" fill="none">
+    <path d="m570 79 10-23m5 36 23-17m-10 34 20-3" stroke="#7647df" stroke-width="6"/>
+    <path d="M689 230q-3 23-24 26 20 4 24 26 4-22 23-26-20-4-23-26ZM1114 36q-2 16-16 19 14 4 16 18 4-15 16-18-13-2-16-19Z" fill="#ffdb4f"/>
+    <g class="float">
+      <g transform="translate(711 74) rotate(-11 102 93)">
+        <rect x="4" y="6" width="219" height="185" rx="7" fill="#28203b"/>
+        <rect width="219" height="185" rx="7" fill="#ffdf72"/>
+        <path d="M32 45h21v21H32zM32 90h21v21H32zM32 135h21v21H32z" fill="#fffaed"/>
+        <path d="m35 50 9 8 21-27m-30 66 9 7 21-28" stroke="#6642d5" stroke-width="6"/>
+        <path d="m80 54 94 1M81 101l68-2m-67 46 89 1" stroke-width="7"/>
+        <circle cx="109" cy="16" r="15" fill="#ff757d"/>
+        <circle cx="104" cy="11" r="4" stroke="none" fill="#fff"/>
+      </g>
+    </g>
+    <g class="float second">
+      <g transform="translate(910 79) rotate(9 106 99)">
+        <rect x="4" y="6" width="212" height="202" rx="6" fill="#28203b"/>
+        <rect width="212" height="202" rx="6" fill="#deceff"/>
+        <rect width="212" height="202" rx="6" fill="url(#grid)" stroke="none"/>
+        <g transform="translate(1 25) scale(.89)"><svg width="240" height="183" viewBox="0 0 240 183" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" color="#272135" stroke-width="3.7" stroke-linejoin="round" stroke-linecap="round">
+            <path d="M72 98q-14-12-9-41l1-35q3-6 35 19 19-7 40-1l24-22q6-6 7 12l4 32q8 28-12 41-6 5-17 8 8 10 12 33l1 14q-1 11-17 8-13-2-22 0l-45 1q-16-1-8-24l12-36Z" fill="#fffbf1"/>
+            <path d="M86 109q26 11 59 2M70 146c-12-20-28-18-33-36-4-16-22-9-15 9 6 15 27 24 27 31 0 13-18 9-14 18q6 8 35-4" fill="#fffbf1"/>
+            <path d="M94 137q-2 24-8 25m49-25q0 20 7 25m-33-3 2 6m-12-5 1 5m21-1-1-6"/>
+            <path d="M89 70q-1-11 2-11t0 12zm51-1q-2-11 2-11 3 0 1 12Z" fill="currentColor"/>
+            <path d="M112 75q2 3 7 0l-4 4Z" fill="currentColor"/>
+            <path d="M115 78q-7 12-13 2m13-2q7 12 13 1M50 69l25 5m-25 9 25-1m80-7 29-7m-28 14 30 3"/>
+            <path d="M74 42V33l10 6m66-1 12-11-2 16M79 83l-3 6m10-6-3 6m62-7-2 6m9-6-2 5" stroke="#f38983" stroke-width="4"/>
+            <path d="M194 42q-2-12 18-11m-14 20 20-1m-24 9 14 6M42 49l-9-9m-1 19-14-4" stroke-width="3"/>
+          </svg></g>
+        <path d="M51-11h109l-3 7 5 8-5 8 4 8H52l3-8-5-8 5-8Z" fill="#ffabc7" stroke-width="2" transform="rotate(-5 105 0)"/>
+      </g>
+    </g>
+  </g>
+</svg>
