@@ -3,21 +3,31 @@
 </p>
 
 <p align="center">
-  <strong>One place for the grocery list, the half-finished melody, and the cat you drew during a meeting.</strong>
+  <strong>Scribbly keeps notes, sketches and voice memos on your device. No account required.</strong>
 </p>
 
 <p align="center">
   <a href="#web">Web</a> &nbsp; · &nbsp;
   <a href="#windows">Windows</a> &nbsp; · &nbsp;
   <a href="#android">Android</a> &nbsp; · &nbsp;
+  <a href="#reminders-and-notifications">Reminders</a> &nbsp; · &nbsp;
   <a href="#backups">Backups</a> &nbsp; · &nbsp;
-  <a href="LICENSE">MIT license</a>
+  <a href="LICENSE">All rights reserved</a>
 </p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/dark.png">
   <img src="docs/workspace.png" alt="Scribbly in a browser, with a pinned weekend checklist, a cat sketch and four pastel notes" width="100%">
 </picture>
+
+## Scribbly in action
+
+| Pin a plan | Sketch an idea |
+| :--- | :--- |
+| ![Writing a cycling note, pinning it and searching for Saturday ride](docs/ride.gif) | ![Drawing a sunrise over two peaks and saving it to My notes](docs/sunrise.gif) |
+| Add a tag and pin the note so it stays above recent edits. | Draw on the canvas, give the sketch a title and find it by name. |
+
+On Windows and the web, use the bell to set a reminder for a note. If you archive it by mistake, choose **Undo** in the popup to bring it back.
 
 ## Make it yours
 
@@ -33,12 +43,7 @@ On Windows and the web, you can switch between a grid and a list, sort by title 
 
 ## Quick start
 
-[Download the source ZIP](https://github.com/SohamTawde/Scribbly--A-Notes-app/archive/refs/heads/main.zip) and extract it, or clone the project.
-
-```sh
-git clone https://github.com/SohamTawde/Scribbly--A-Notes-app.git
-cd Scribbly--A-Notes-app
-```
+Choose your platform below. Windows and the web share an editor, but each keeps its own library. See [Backups](#backups) to move notes between them.
 
 ### Web
 
@@ -70,6 +75,12 @@ Open the project root in Android Studio with JDK 17 and Android SDK 36 installed
 
 To install a debug build from PowerShell with a device connected, run `.\gradlew.bat installDebug`.
 
+## Reminders and notifications
+
+In the Windows or web editor, choose the **bell**, set a local date and time, then save the note. Use the toolbar bell to see upcoming and overdue notes. Only active notes trigger reminders. Choose **Open** to edit a note or **Done** to clear its reminder.
+
+Popups appear inside Scribbly. If you close the app or switch tabs, overdue reminders appear on your return. Archiving or moving a note to Trash also gives you a brief **Undo** option.
+
 ## Backups
 
 **Each library lives on its own device.** There is no automatic sync. The Windows app and web app use IndexedDB, and each browser profile and site address has its own storage. Export a copy before clearing site data, changing addresses, or moving computers.
@@ -91,4 +102,4 @@ Android uses a separate format. The web and Windows apps accept attachments up t
 
 ---
 
-Made by [Soham Tawde](https://github.com/SohamTawde) · [MIT license](LICENSE) · [DM Sans](website/fonts/dm-sans-LICENSE.txt) and [Caveat](website/fonts/caveat-LICENSE.txt) under the SIL Open Font License.
+Made by [Soham Tawde](https://github.com/SohamTawde) · [All rights reserved](LICENSE) · [DM Sans](website/fonts/dm-sans-LICENSE.txt) and [Caveat](website/fonts/caveat-LICENSE.txt) under the SIL Open Font License.

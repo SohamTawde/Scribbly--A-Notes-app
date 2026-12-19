@@ -1,6 +1,21 @@
 const one = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
 
+// A source-only checkout keeps the build links until local packages are prepared.
+if (window.scribblyDownloads) {
+  for (const link of all('[data-package]')) {
+    const key = link.dataset.package;
+    const pkg = window.scribblyDownloads[key];
+    if (!pkg) continue;
+    link.href = 'downloads/' + pkg.file + '?v=' + pkg.sha256.slice(0,12);
+    link.download = pkg.file;
+    link.querySelector('use').setAttribute('href','#save');
+    link.querySelector('span').textContent = key === 'windows' ? 'Download ZIP' : 'Download APK';
+    const version = pkg.version ? 'v' + pkg.version + ' · ' : '';
+    link.nextElementSibling.textContent += ' · ' + version + (pkg.bytes / 1000000).toFixed(1) + ' MB';
+  }
+}
+
 function toggleMenu(open) {
   one('#menu').setAttribute('aria-expanded', String(open));
   one('#nav').classList.toggle('open', open);

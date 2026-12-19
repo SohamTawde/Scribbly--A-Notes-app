@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -19,7 +20,21 @@ import (
 //go:embed build/ui
 var files embed.FS
 
-type Desktop struct{ ctx context.Context }
+type Desktop struct {
+	ctx     context.Context
+	editing atomic.Bool
+}
+
+// Let the editor confirm an Alt+F4 or taskbar close while a note is open.
+func (d *Desktop) SetEditing(open bool) { d.editing.Store(open) }
+
+func (d *Desktop) beforeClose(ctx context.Context) bool {
+	if !d.editing.Load() {
+		return false
+	}
+	runtime.EventsEmit(ctx, "scribbly:close")
+	return true
+}
 
 // The WebView can request a backup, but only the native picker chooses its path.
 func (d *Desktop) SaveBackup(content string) (bool, error) {
@@ -50,15 +65,16 @@ func main() {
 	}
 	desktop := &Desktop{}
 	err = wails.Run(&options.App{
-		Title: "Scribbly", Width: 1320, Height: 850, MinWidth: 720, MinHeight: 520,
+		Title: "Scribbly", Frameless: true, Width: 1320, Height: 850, MinWidth: 720, MinHeight: 520,
 		BackgroundColour: options.NewRGB(255, 252, 245),
 		Windows: &windows.Options{
 			WebviewUserDataPath: filepath.Join(root, "Scribbly", "WebView2"),
 			WindowClassName:     "ScribblyNotes",
 		},
-		AssetServer: &assetserver.Options{Assets: ui},
-		OnStartup:   func(ctx context.Context) { desktop.ctx = ctx },
-		Bind:        []interface{}{desktop},
+		AssetServer:   &assetserver.Options{Assets: ui},
+		OnBeforeClose: desktop.beforeClose,
+		OnStartup:     func(ctx context.Context) { desktop.ctx = ctx },
+		Bind:          []interface{}{desktop},
 	})
 	if err != nil {
 		panic(err)

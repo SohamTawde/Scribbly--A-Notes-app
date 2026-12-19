@@ -259,6 +259,37 @@ footer .brand{font-size:27px}
   .modes button{padding-inline:8px}
   #save-note svg{display:none}
 }
+/* Two paper slips echo the notes in the hero. */
+.downloads{text-align:center;padding-block:clamp(70px,8vw,120px);border-bottom:1px solid var(--line)}
+.downloads h2{width:fit-content;margin:0 auto;position:relative}
+.downloads h2 svg{position:absolute;left:100%;bottom:54%;width:.87em;height:.76em;color:var(--purple);stroke-width:8}
+.downloads>p{margin:18px 0 46px}
+.downloads>p a{color:#5331ba;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+.builds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(22px,3vw,48px);max-width:900px;margin:auto}
+.package{display:flex;flex-direction:column;align-items:center;position:relative;padding:44px 26px 28px;border-radius:7px 7px 26px 7px;box-shadow:0 3px 0 #21144112,0 14px 24px #2114410c;background:linear-gradient(#ffffff16,transparent),var(--sheet)}
+.package::before{content:"";position:absolute;top:-13px;width:96px;height:29px;background:repeating-linear-gradient(55deg,#ffffff30 0 4px,transparent 4px 9px),var(--tape);transform:rotate(var(--turn));clip-path:polygon(0 0,100% 0,97% 25%,100% 50%,97% 75%,100% 100%,0 100%,3% 75%,0 50%,3% 25%)}
+.package.pc{--sheet:#ded2ff;--tape:#ffda67;--turn:-5deg}
+.package.phone{--sheet:#bfeedd;--tape:#ffaec7;--turn:5deg}
+.os{display:flex;align-items:center;gap:13px}
+.os svg{width:33px;height:33px}
+.os h3{font-size:clamp(31px,3vw,40px)}
+.package p{max-width:320px;margin:17px auto 25px;font-size:16px}
+.package .button{margin-top:auto;color:white;background:var(--ink);padding:13px 24px;box-shadow:0 4px 0 #241f3522}
+.package .button:hover{background:var(--purple)}
+.package small{font-size:14px;margin-top:16px;font-weight:550}
+@media(min-width:741px) and (max-width:930px){
+  nav{gap:16px;font-size:14px}
+  .brand{font-size:28px}
+  .github{padding:11px 14px}
+  .github .out{display:none}
+}
+@media(max-width:740px){
+  .builds{grid-template-columns:1fr;max-width:440px;gap:36px}
+  .package{padding:32px 16px 22px}
+  .package p{margin:14px auto 18px}
+  .downloads>p{font-size:15px}
+  .package small{font-size:13px}
+}
 @media(prefers-reduced-motion:reduce){
   :root{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important;transition:none!important}

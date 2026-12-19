@@ -64,3 +64,6 @@ WhatsApp Image*
 *.mov
 *.mkv
 *.avi
+
+# Local website packages and generated checksums
+/website/downloads/

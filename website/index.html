@@ -5,17 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#fffcf5">
   <title>Scribbly — Notes, sketches and voice memos for Android, Windows and web</title>
-  <meta name="description" content="Write a note, sketch an idea, record your voice or pull text from a photo. Try Scribbly’s interactive pinboard and drawing pad. Free and open source for Android, Windows and the web.">
+  <meta name="description" content="Write a note, sketch an idea, record your voice or pull text from a photo. Try Scribbly’s interactive pinboard and drawing pad. Available for Android, Windows and the web.">
   <link rel="icon" href="mark.svg">
   <link rel="preload" href="fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/caveat.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
+  <script defer src="downloads/packages.js"></script>
   <script defer src="scribbly.js"></script>
 </head>
 <body id="top">
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
   <symbol id="pencil" viewBox="0 0 24 24"><path d="M4 15 16 3q1-1 2 0l3 3q1 1 0 2L9 20l-6 1Zm10-10 5 5M4 15l5 5"/></symbol>
+  <symbol id="windows" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 2h9v9H2zM13 2h9v9h-9zM2 13h9v9H2zM13 13h9v9h-9z"/></symbol>
   <symbol id="android" viewBox="0 0 24 24"><path d="M3 17a9 9 0 0 1 18 0ZM6 5l3 4m9-4-3 4"/><path d="M8 13h.1m7.9 0h.1" stroke-width="2.6"/></symbol>
   <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .8a11.5 11.5 0 0 0-3.6 22.4c.5.1.8-.2.8-.6v-2.2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1.1-.7 0-.7 0-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.4 1 .1-.8.4-1.3.8-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.7.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.2c0 .4.2.7.8.6A11.5 11.5 0 0 0 12 .8Z"/></symbol>
   <symbol id="star" viewBox="0 0 40 40"><path d="M20 3v34M3 20h34M8 8l24 24M8 32 32 8" stroke-width="5"/></symbol>
@@ -28,6 +30,7 @@
     <nav id="nav" aria-label="Main navigation">
       <a href="#features">Features</a>
       <a href="#playground">Playground</a>
+      <a href="#downloads">Downloads</a>
       <a href="#faq">FAQ</a>
     </nav>
     <a class="github button" href="https://github.com/SohamTawde/Scribbly--A-Notes-app"><svg aria-hidden="true"><use href="#github"/></svg>GitHub<svg class="out" aria-hidden="true"><use href="#arrow"/></svg></a>
@@ -41,7 +44,7 @@
         <p>Jot down a thought, sketch a little, or record a voice note. Keep it all on your device, with no account to set up.</p>
         <div class="actions">
           <a class="button primary" href="app/index.html"><svg aria-hidden="true"><use href="#pencil"/></svg>Open Scribbly</a>
-          <a class="more" href="#features">Explore features <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+          <a class="more" href="#downloads">Download app <svg aria-hidden="true"><use href="#arrow"/></svg></a>
         </div>
       </div>
       <div class="board" aria-label="Interactive sample notes" role="group">
@@ -149,13 +152,31 @@
         </div>
       </div>
     </section>
+    <section class="wrap downloads" id="downloads" aria-labelledby="get-title">
+      <h2 id="get-title">Get Scribbly<svg viewBox="0 0 80 70" aria-hidden="true"><path d="M10 40 24 8m5 40 34-23M41 61l26 1"/></svg></h2>
+      <p>Prefer to stay here? <a href="app/index.html">Open the web app</a></p>
+      <div class="builds">
+        <article class="package pc">
+          <div class="os"><svg aria-hidden="true"><use href="#windows"/></svg><h3>Windows</h3></div>
+          <p>Extract the ZIP and run <strong>Scribbly.exe</strong>. Requires the WebView2 Runtime.</p>
+          <a class="button" data-package="windows" href="https://github.com/SohamTawde/Scribbly--A-Notes-app#windows"><svg aria-hidden="true"><use href="#arrow"/></svg><span>Build for Windows</span></a>
+          <small>Windows x64 · Portable</small>
+        </article>
+        <article class="package phone">
+          <div class="os"><svg aria-hidden="true"><use href="#android"/></svg><h3>Android</h3></div>
+          <p>Open the APK on your phone to install the <strong>debug build</strong> for testing.</p>
+          <a class="button" data-package="android" href="https://github.com/SohamTawde/Scribbly--A-Notes-app#android"><svg aria-hidden="true"><use href="#arrow"/></svg><span>Build for Android</span></a>
+          <small>Android 7.0+ · Test build</small>
+        </article>
+      </div>
+    </section>
     <section id="faq" class="wrap faq">
       <h2>Questions?</h2>
       <div>
-        <details><summary>How can I get Scribbly?</summary><p><a href="app/index.html">Open the web app</a> to start writing now. For Windows and Android, see the <a href="https://github.com/SohamTawde/Scribbly--A-Notes-app#quick-start">build instructions</a>. Photo text recognition, reminders and the private vault are Android features.</p></details>
+        <details><summary>How can I get Scribbly?</summary><p><a href="app/index.html">Open the web app</a> to start writing now. For Windows and Android, <a href="#downloads">choose your platform</a>. All three apps support timed reminders. Photo text recognition, location reminders and the private vault are Android features.</p></details>
         <details><summary>Can I use it offline?</summary><p>You can write, sketch and browse notes stored on your device without a connection. Voice recognition and other Android services may need a connection depending on your phone.</p></details>
         <details><summary>Do my notes sync between devices?</summary><p>Each app stores notes locally. Use Settings to export and import a backup between the web and Windows apps. Android uses its own library. The playground is a separate demo.</p></details>
-        <details><summary>Is Scribbly free?</summary><p>Yes. Scribbly is open source under the <a href="https://github.com/SohamTawde/Scribbly--A-Notes-app/blob/main/LICENSE">MIT license</a>.</p></details>
+        <details><summary>Can I reuse code or artwork from Scribbly?</summary><p>All rights reserved. See the <a href="https://github.com/SohamTawde/Scribbly--A-Notes-app/blob/main/LICENSE">copyright notice</a> for permission requirements and third-party terms.</p></details>
       </div>
     </section>
   </main>

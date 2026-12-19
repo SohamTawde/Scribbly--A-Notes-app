@@ -3,6 +3,9 @@
 const $ = id => document.getElementById(id);
 const all = selector => [...document.querySelectorAll(selector)];
 const icons = {
+  bell:'M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zM10 20q2 2 4 0',
+  tick:'M5 12l5 5L20 6',warning:'M12 3 2 21h20ZM12 10v4m0 3v.1',
+  minimise:'M5 12h14',maximise:'M5 5h14v14H5z',windows:'M5 9h10v10H5zM9 9V5h10v10h-4',
   plus:'M12 4v16M4 12h16', x:'M6 6l12 12M6 18 18 6',
   drive:'M3 14l3-10h12l3 10v6H3zM3 14h18M7 17h1m3 0h1',
   gear:'M10 3h4l.6 2.1 2 .9 2.1-.9 2.1 3.5-1.8 1.7v3.4l1.8 1.7-2.1 3.5-2.1-.9-2 .9L14 21h-4l-.6-2.1-2-.9-2.1.9-2.1-3.5L5 13.7v-3.4L3.2 8.6l2.1-3.5 2.1.9 2-.9zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0',
@@ -53,13 +56,234 @@ const sections = {
   notes:'My notes',pin:'Pinned',check:'Checklists',archive:'Archive',trash:'Trash'
 };
 let db, notes = [], section = 'notes', filterTag = '', ascending = false;
-let hideStatus;
-function toast(message) {
-  clearTimeout(hideStatus);
-  $('status').textContent = message;
-  $('status').hidden = false;
-  hideStatus = setTimeout(() => $('status').hidden = true, 3800);
+// One live region for transient feedback. Actionable notices wait while focused.
+function toast(title, {detail='',symbol='tick',tone='success',label,run,key,host=document.body}={}) {
+  const stack=$('notifications');
+  if(stack.parentElement!==host) {
+    for(const old of [...stack.children]) old.dismiss();
+    host.append(stack);
+  }
+  // Repeat confirmations replace one another. Keep each Undo action separate.
+  if(!run) {
+    const previous=[...stack.children].find(el=>el.message===title && el.detail===detail);
+    previous?.dismiss();
+  }
+  const item=node('div','notice '+tone);
+  if(!run) {
+    item.message=title;
+    item.detail=detail;
+  }
+  const badge=node('span','notice-icon');
+  badge.append(icon(symbol));
+  const copy=node('div','notice-copy');
+  copy.append(node('strong','',title));
+  if(detail) copy.append(node('span','',detail));
+  const duration=run?9500:4200;
+  let timer,remaining=duration,started;
+  function dismiss() {
+    clearTimeout(timer);
+    item.remove();
+  }
+  function pause() {
+    if(!timer) return;
+    remaining-=performance.now()-started;
+    clearTimeout(timer);
+    timer=null;
+    item.classList.add('paused');
+  }
+  function resume() {
+    if(timer || item.matches(':hover,:focus-within') || document.hidden) return;
+    started=performance.now();
+    timer=setTimeout(dismiss,remaining);
+    item.classList.remove('paused');
+  }
+  item.dismiss=dismiss;
+  item.pauseTimer=pause;
+  item.resumeTimer=resume;
+  item.dataset.key=key||'';
+  item.style.setProperty('--duration',duration+'ms');
+  item.append(badge,copy);
+  if(run) {
+    const button=node('button','notice-action',label);
+    button.onclick=async()=>{
+      dismiss();
+      try { await run(); } catch(error) { reportError(error); }
+    };
+    item.append(button);
+  }
+  item.append(action('Dismiss notification','x',dismiss));
+  item.onpointerenter=pause;
+  item.onpointerleave=resume;
+  item.onfocusin=pause;
+  item.onfocusout=()=>queueMicrotask(resume);
+  stack.append(item);
+  if(stack.children.length>3) stack.firstElementChild.dismiss();
+  resume();
 }
+document.addEventListener('visibilitychange',()=>{
+  for(const item of $('notifications').children) {
+    if(document.hidden) item.pauseTimer();
+    else item.resumeTimer();
+  }
+});
+function backupMessage(message,failed=false) {
+  $('backup-status').textContent=message;
+  toast(failed?'Backup error':'Backup', {detail:message,host:$('prefs'),
+    symbol:failed?'warning':'drive',tone:failed?'error':'success'});
+}
+$('prefs').addEventListener('close',()=>{
+  if($('notifications').parentElement===$('prefs')) {
+    for(const item of [...$('notifications').children]) item.dismiss();
+    document.body.append($('notifications'));
+  }
+});
+async function moveNote(note,state) {
+  await put({...note,state});
+  const label={archive:'Note archived',trash:'Moved to trash',active:'Note restored'}[state];
+  toast(label,{detail:note.title||types[note.type],symbol:state==='active'?'restore':state,
+    tone:state==='trash'?'rose':'info',label:'Undo',run:async()=>{
+      // Read the current version inside the write transaction to preserve later edits.
+      let reverted=false;
+      await change(store=>{
+        const request=store.get(note.id);
+        request.onsuccess=()=>{
+          const current=request.result;
+          if(current?.state!==state) return;
+          store.put({...current,state:note.state,updated:Date.now()});
+          reverted=true;
+        };
+      });
+      toast(reverted?'Change undone':'Note already changed');
+    }});
+}
+
+const desktop=window.go?.main?.Desktop;
+function setupWindow() {
+  if(!desktop || !window.runtime) return;
+  const runtime=window.runtime;
+  document.body.classList.add('desktop');
+  $('toolbar').prepend(document.querySelector('.logo'));
+  $('controls').hidden=false;
+  $('minimise').onclick=()=>runtime.WindowMinimise();
+  $('maximise').onclick=()=>runtime.WindowToggleMaximise();
+  $('toolbar').ondblclick=e=>{
+    if(!e.target.closest('button,.search,#controls')) runtime.WindowToggleMaximise();
+  };
+  let previous,request=0;
+  async function windowState(){
+    const id=++request;
+    const maximised=await runtime.WindowIsMaximised();
+    if(id!==request || previous===maximised) return;
+    previous=maximised;
+    const button=$('maximise');
+    button.title=maximised?'Restore down':'Maximize';
+    button.setAttribute('aria-label',button.title);
+    button.replaceChildren(icon(maximised?'windows':'maximise'));
+  }
+  windowState();
+  window.addEventListener('resize',windowState);
+  async function closeWindow() {
+    if($('confirm').open || busy) return;
+    if($('editor').open) {
+      await dismissEditor();
+      if($('editor').open) return;
+      await desktop.SetEditing(false);
+    }
+    runtime.Quit();
+  }
+  runtime.EventsOn('scribbly:close',closeWindow);
+  $('quit').onclick=closeWindow;
+}
+
+// Store one optional timestamp on the note so it travels with local backups.
+const shown=new Map();
+const timeText=ms=>new Date(ms).toLocaleString(undefined,{
+  month:'short',day:'numeric',hour:'numeric',minute:'2-digit'
+});
+function setSchedule(open,ms) {
+  $('schedule').hidden=!open;
+  $('alarm').setAttribute('aria-expanded',String(open));
+  if(!open) { $('when').value=''; return; }
+  const date=new Date(ms);
+  $('when').value=new Date(ms-date.getTimezoneOffset()*60000).toISOString().slice(0,16);
+}
+$('alarm').onclick=()=>{
+  if($('schedule').hidden) {
+    setSchedule(true,Date.now()+3600000);
+    $('when').focus();
+    dirty=true;
+  } else $('when').focus();
+};
+$('clear-time').onclick=()=>{setSchedule(false);dirty=true;$('alarm').focus()};
+function openReminder(id) {
+  const note=notes.find(n=>n.id===id && n.state==='active');
+  if(!note) return;
+  $('agenda').close();
+  edit(note);
+}
+async function clearReminder(note) {
+  await change(store=>{
+    const request=store.get(note.id);
+    request.onsuccess=()=>{
+      const current=request.result;
+      if(current && current.remindAt===note.remindAt) {
+        delete current.remindAt;
+        store.put(current);
+      }
+    };
+  });
+}
+function reminders(){
+  return notes.filter(n=>n.state==='active' && n.remindAt).sort((a,b)=>a.remindAt-b.remindAt);
+}
+function renderAgenda() {
+  const list=$('upcoming');
+  list.replaceChildren();
+  const entries=reminders();
+  if(!entries.length) list.append(node('p','no-reminders','No reminders yet'));
+  for(const note of entries) {
+    const row=node('div','reminder-row');
+    const open=node('button');
+    open.append(node('strong','',note.title||types[note.type]),node('time','',timeText(note.remindAt)));
+    open.onclick=()=>openReminder(note.id);
+    const done=node('button','secondary','Done');
+    done.onclick=()=>clearReminder(note).catch(()=>toast('Could not clear reminder',{host:$('agenda'),tone:'error',symbol:'warning'}));
+    row.append(node('i','dot '+note.color),open,done);
+    list.append(row);
+  }
+}
+$('reminders').onclick=()=>{renderAgenda();$('agenda').showModal()};
+$('close-agenda').onclick=()=>$('agenda').close();
+function checkReminders() {
+  const due=reminders().filter(n=>n.remindAt<=Date.now());
+  const badge=$('reminders').querySelector('span');
+  badge.hidden=!due.length;
+  badge.textContent=due.length>9?'9+':due.length;
+  $('reminders').setAttribute('aria-label',due.length?'Reminders, '+due.length+' due':'Reminders');
+  for(const [id,time] of shown) {
+    if(!due.some(note=>note.id===id && note.remindAt===time)) {
+      shown.delete(id);
+      for(const item of [...$('notifications').children]) if(item.dataset.key===id) item.dismiss();
+    }
+  }
+  if(document.hidden || document.querySelector('dialog[open]')) return;
+  const fresh=due.filter(n=>shown.get(n.id)!==n.remindAt);
+  if(!fresh.length) return;
+  fresh.forEach(n=>shown.set(n.id,n.remindAt));
+  if(fresh.length>1) {
+    toast(fresh.length+' reminders due',{symbol:'bell',tone:'info',label:'View',run:()=>$('reminders').click()});
+  } else {
+    const note=fresh[0];
+    toast('Reminder',{detail:note.title||types[note.type],symbol:'bell',tone:'info',
+      key:note.id,label:'Open',run:()=>openReminder(note.id)});
+  }
+}
+document.addEventListener('visibilitychange',checkReminders);
+window.addEventListener('focus',checkReminders);
+for(const dialog of all('dialog')) dialog.addEventListener('close',()=>setTimeout(checkReminders,0));
+setInterval(checkReminders,10000);
+
+
 function confirmAction(title,detail,button) {
   $('question').textContent = title;
   $('detail').textContent = detail;
@@ -128,6 +352,8 @@ async function refresh() {
     request.onerror = () => reject(request.error);
   });
   render();
+  if($('agenda').open) renderAgenda();
+  checkReminders();
 }
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('scribbly-library') : null;
 async function change(apply) {
@@ -147,7 +373,7 @@ function put(note) {
 }
 function reportError(error) {
   console.error(error);
-  toast('Could not save. Check your device storage and try again.');
+  toast('Could not save',{detail:'Check your device storage and try again.',tone:'error',symbol:'warning'});
 }
 function belongs(note, key) {
   if (key === 'archive' || key === 'trash') return note.state === key;
@@ -188,7 +414,8 @@ function card(note) {
   title.onclick = () => edit(note);
   header.append(title);
   if (!trashed) {
-    const pin = action(note.pinned?'Unpin':'Pin','pin',()=>put({...note,pinned:!note.pinned}).catch(reportError));
+    const pin = action(note.pinned?'Unpin':'Pin','pin',()=>put({...note,pinned:!note.pinned})
+      .then(()=>toast(note.pinned?'Note unpinned':'Note pinned',{tone:'info',symbol:'pin'})).catch(reportError));
     pin.classList.toggle('pinned',note.pinned);
     header.append(pin);
   }
@@ -230,16 +457,21 @@ function card(note) {
   }
   footer.append(meta);
   if (note.state==='active') {
-    footer.append(action('Archive','archive',()=>put({...note,state:'archive'}).catch(reportError)));
+    footer.append(action('Archive','archive',()=>moveNote(note,'archive').catch(reportError)));
   } else {
-    footer.append(action('Restore to my notes','restore',()=>put({...note,state:'active'}).catch(reportError)));
+    footer.append(action('Restore to my notes','restore',()=>moveNote(note,'active').catch(reportError)));
   }
   footer.append(action(trashed?'Delete forever':'Move to trash','trash',async()=>{
-    if (!trashed) return put({...note,state:'trash'}).catch(reportError);
+    if (!trashed) return moveNote(note,'trash').catch(reportError);
     if (await confirmAction('Delete forever?', 'This note and its attachments will be permanently removed.', 'Delete')) {
-      change(store=>store.delete(note.id)).catch(reportError);
+      change(store=>store.delete(note.id)).then(()=>toast('Permanently deleted',{tone:'rose',symbol:'trash'})).catch(reportError);
     }
   }));
+  if(note.remindAt && note.state==='active') {
+    const alarm=node('div','reminder-chip',timeText(note.remindAt));
+    alarm.prepend(icon('bell'));
+    entry.append(alarm);
+  }
   entry.append(footer);
   entry.onclick = event => {
     if(!event.target.closest('label,button,audio')) edit(note);
@@ -403,7 +635,7 @@ $('undo').onclick=()=>{strokes.pop();redraw()};
 $('erase').onclick=()=>{dirty=true;strokes.push({clear:true});redraw()};
 function edit(note) {
   if (!db || $('editor').open) return;
-  if(note.state==='trash') {toast('Restore this note to edit it.');return;}
+  if(note.state==='trash') {toast('Restore this note to edit it.',{symbol:'restore',tone:'info'});return;}
   draft=structuredClone(note);
   dirty=false;
   busy=false;
@@ -416,6 +648,7 @@ function edit(note) {
   $('tags').value=note.tags.join(', ');
   $('pin').setAttribute('aria-pressed',String(note.pinned));
   chooseColor(note.color);
+  setSchedule(Boolean(note.remindAt),note.remindAt);
   $('list-editor').hidden=note.type!=='list';
   $('tasks').replaceChildren();
   if(note.type==='list') {
@@ -445,6 +678,7 @@ function edit(note) {
   $('attachment').replaceChildren();
   if(!$('media').hidden) showMedia();
   $('editor').showModal();
+  desktop?.SetEditing(true);
   $('editor').scrollTop=0;
   $('name').focus();
 }
@@ -462,12 +696,24 @@ async function dismissEditor() {
   if(recording) {recording.onstop=null;recording.stop();endRecording();}
   $('editor').close();
 }
-$('editor').onclose=()=>{$('attachment').replaceChildren();draft=null};
+$('editor').onclose=()=>{
+  desktop?.SetEditing(false);
+  $('attachment').replaceChildren();
+  draft=null;
+};
 $('close').onclick=dismissEditor;
 $('editor').oncancel=e=>{e.preventDefault();dismissEditor()};
 $('save').onclick=async()=>{
   if(busy || !draft) return;
   if(recording) {editorError('Stop recording before saving.');return;}
+  const reminder=$('when').value ? new Date($('when').value).getTime() : null;
+  if(!$('schedule').hidden && (!reminder || (reminder!==draft.remindAt && reminder<=Date.now()))) {
+    editorError('Pick a future time or remove the reminder.');
+    $('when').focus();
+    return;
+  }
+  if(reminder) draft.remindAt=reminder;
+  else delete draft.remindAt;
   draft.title=$('name').value.trim();
   draft.body=$('body').value;
   draft.tags=[...new Set($('tags').value.split(',').map(s=>s.trim()).filter(Boolean))];
@@ -484,7 +730,7 @@ $('save').onclick=async()=>{
     $('editor').close();
     dirty=false;
     navigate(item.state==='archive'?'archive':'notes');
-    toast('Note saved');
+    toast('Note saved',{detail:item.remindAt?'Reminder · '+timeText(item.remindAt):item.title||types[item.type]});
   } catch {editorError('Could not save. Check your storage and try again.');}
   finally {busy=false;}
 };
@@ -557,7 +803,8 @@ function allowedMedia(data,type) {
   return ['image','sketch'].includes(type) && /^data:image\/(png|jpeg|webp|gif);base64,/i.test(data);
 }
 function validNote(n) {
-  return n && Object.hasOwn(types,n.type) && colors.includes(n.color) &&
+  return n && (n.remindAt===undefined || (Number.isSafeInteger(n.remindAt) && n.remindAt>0 && n.remindAt<253402214400000)) &&
+    Object.hasOwn(types,n.type) && colors.includes(n.color) &&
     typeof n.id==='string' && /^[\da-f-]{36}$/i.test(n.id) && Number.isFinite(n.updated) &&
     typeof n.title==='string' && typeof n.body==='string' && typeof n.pinned==='boolean' &&
     ['active','archive','trash'].includes(n.state) && typeof n.media==='string' && allowedMedia(n.media,n.type) &&
@@ -577,7 +824,8 @@ $('samples').onclick=async()=>{
     await change(store=>ids.forEach(id=>store.delete(id)));
     navigate('notes');
     $('prefs').close();
-  } catch { $('backup-status').textContent='Could not remove examples.'; }
+    toast('Example notes removed');
+  } catch { backupMessage('Could not remove examples.',true); }
 };
 $('export').onclick=async()=>{
   try {
@@ -591,8 +839,8 @@ $('export').onclick=async()=>{
       link.click();
       setTimeout(()=>URL.revokeObjectURL(link.href),30000);
     }
-    $('backup-status').textContent='Backup exported.';
-  } catch { $('backup-status').textContent='Export failed. Try another destination.'; }
+    backupMessage('Backup exported.');
+  } catch { backupMessage('Export failed. Try another destination.',true); }
 };
 $('import').onclick=()=>$('backup').click();
 $('backup').onchange=async()=>{
@@ -609,8 +857,8 @@ $('backup').onchange=async()=>{
       return true;
     });
     await change(store=>incoming.forEach(note=>store.add({...note,sample:false})));
-    $('backup-status').textContent='Imported '+incoming.length+' of '+data.notes.length+' notes.';
-  } catch { $('backup-status').textContent='Import failed. Check your backup and available storage.'; }
+    backupMessage('Imported '+incoming.length+' of '+data.notes.length+' notes.');
+  } catch { backupMessage('Import failed. Check your backup and available storage.',true); }
 };
 document.addEventListener('keydown',e=>{
   if($('confirm').open || $('prefs').open) return;
@@ -634,4 +882,5 @@ async function start() {
     all('[data-new],#export,#import').forEach(button=>button.disabled=true);
   }
 }
+setupWindow();
 start();
