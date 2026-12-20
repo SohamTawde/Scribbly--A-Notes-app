@@ -7,6 +7,7 @@
   <title>Scribbly — My notes</title>
   <link rel="icon" href="../mark.svg">
   <link rel="stylesheet" href="workspace.css">
+  <script defer src="backup.js"></script>
   <script defer src="workspace.js"></script>
 </head>
 <body>
@@ -70,7 +71,14 @@
     </section>
     <section id="drawing" hidden>
       <canvas width="960" height="540" aria-label="Sketch with your mouse, finger or pen"></canvas>
-      <div class="row"><input aria-label="Pen color" id="pen" type="color" value="#2b233c"><input type="range" min="2" max="28" value="6" id="size" aria-label="Pen width">
+      <div class="row" id="instruments">
+        <select id="instrument" aria-label="Drawing tool">
+          <option value="pen">Fineliner</option><option value="nib">Fountain pen</option>
+          <option value="pencil">Pencil</option><option value="marker">Highlighter</option>
+          <option value="wash">Watercolor</option><option value="rubber">Eraser</option>
+        </select>
+        <canvas id="ink-sample" width="180" height="64" aria-label="Stroke preview"></canvas>
+        <input aria-label="Pen color" id="pen" type="color" value="#2b233c"><input type="range" min="2" max="28" value="6" id="size" aria-label="Pen width">
       <button id="undo">Undo</button><button id="erase">Clear</button></div>
     </section>
     <section id="media" hidden>
@@ -96,9 +104,13 @@
   </dialog>
   <dialog id="prefs" aria-label="Settings">
     <div class="modal-top"><h2>Settings</h2><button class="icon" aria-label="Close settings" id="done"><i data-icon="x"></i></button></div>
+    <label class="row cat-setting"><input id="cat-enabled" type="checkbox"> Little Guy · Follow my pointer</label>
     <h3>Local library</h3>
     <p>Your notes stay on this device. Clearing app or browser data removes them. Export a backup to keep a copy or move to another Scribbly web or Windows library.</p>
-    <p>Backups include attachments and trash in an unencrypted JSON file. Import adds new notes and skips existing IDs.</p>
+    <p>Encrypted backups include attachments and trash. Keep your password safe. It cannot be reset.</p>
+    <label class="key-field">Backup password<input type="password" id="backup-password" autocomplete="off" placeholder="At least 12 characters"></label>
+    <label class="key-field">Repeat for export only<input type="password" id="backup-confirm" autocomplete="off" placeholder="Confirm password"></label>
+    <p>To import, enter the original password above. For older unencrypted backups leave it blank. Existing notes are skipped.</p>
     <div class="row">
       <button id="export" class="primary">Export backup</button>
       <button id="import" class="secondary">Import backup</button>
@@ -116,5 +128,54 @@
     </form>
   </dialog>
   <section id="notifications" aria-label="Notifications" aria-live="polite" aria-relevant="additions"></section>
+  <div id="little-guy" hidden>
+    <button id="cat-button" aria-label="Chat with Little Guy" aria-controls="cat-panel" aria-expanded="false">
+      <span class="cat-body">
+        <img alt="" draggable="false">
+        <svg id="cat-nap" viewBox="0 0 100 76" aria-hidden="true">
+          <path d="M10 55C6 17 62 12 76 49Q86 72 35 68Q12 68 10 55Z"/>
+          <path d="M45 48L45 25L57 34Q66 31 74 34L86 24L88 46C94 70 41 70 45 48Z"/>
+          <path stroke="#ff9194" d="M49 37v-5l5 5M78 37l5-5v5M53 53l-1 2M80 53l-1 2"/>
+          <path fill="none" d="M54 47q4 5 8 0M72 47q4 5 8 0M66 52h2M63 54q4 4 8 0M49 49l-11-2M49 54l-10 2M85 49l11-2M85 54l10 2"/>
+          <ellipse cx="75" cy="64" rx="9" ry="5"/>
+          <path d="M21 42C16 61 46 55 59 59C68 62 64 70 54 70C28 71 1 69 10 43"/>
+        </svg>
+        <svg id="cat-leap" viewBox="0 0 100 76" aria-hidden="true">
+          <path d="M44 57Q21 71 14 46Q10 39 7 46Q9 75 45 66Z"/>
+          <path d="M38 38L25 25C16 20 14 32 22 39L35 50L32 67Q33 75 42 71L48 62H54L60 71Q70 74 69 66L66 50L80 37C88 26 78 20 73 27L61 38Z"/>
+          <path d="M29 24L30 3L42 11Q50 8 59 11L71 3L72 25C76 49 24 49 29 24Z"/>
+          <path stroke="#ff9194" d="M34 14v-4l4 4M63 14l4-4v4M37 29l-1 2M64 29l-1 2"/>
+          <path fill="none" d="M39 23q3-6 7 0M56 23q3-6 7 0M48 27h4q-2 8-4 0M34 25l-9-2M34 30l-9 1M68 25l9-2M68 30l9 1"/>
+        </svg>
+        <svg id="cat-walk" viewBox="0 0 100 76" aria-hidden="true" fill="#fffaf0" stroke="#292136" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path id="cat-tail" d="M29 47C8 48 2 27 10 16Q16 10 18 17C19 21 11 38 31 37Z"/>
+          <g fill="#e6d7c9">
+            <path class="paw" d="M32 48L31 66Q33 70 44 68Q47 63 40 61L43 48Z"/>
+            <path class="paw" d="M56 48L56 66Q58 70 69 68Q72 63 65 61L67 48Z"/>
+          </g>
+          <path d="M21 46Q22 28 47 30L70 31Q83 40 71 55Q50 61 28 56Q21 55 21 46Z"/>
+          <path class="paw" d="M23 48L22 66Q25 70 36 68Q39 64 31 61L36 50"/>
+          <path class="paw" d="M50 50L49 66Q52 70 63 68Q66 64 58 61L63 49"/>
+          <g id="cat-head">
+            <path d="M51 28L52 8L64 16Q72 13 79 16L90 7L92 29C96 52 47 52 51 28Z"/>
+            <path d="M56 18V15L60 19M84 18L87 15V19M60 33l-1 2M86 33l-1 2" stroke="#ff9194"/>
+            <path d="M67 26v3M84 25v3M74 31h3M71 33q3 4 5 0q3 3 5 0M55 30l-9-2M55 35l-9 1M90 30l8-2M90 35l8 1" fill="none"/>
+          </g>
+        </svg>
+      </span>
+    </button>
+  </div>
+  <div id="cat-bubble" role="status" hidden></div>
+  <section id="cat-panel" aria-label="Little Guy" hidden>
+    <div class="cat-title"><strong>Little Guy</strong><button id="cat-mute" aria-label="Mute reactions">Quiet</button><button id="cat-close" aria-label="Close Little Guy">×</button></div>
+    <div id="cat-log" role="log" aria-label="Conversation"></div>
+    <div id="cat-commands">
+      <button>Follow</button><button>Stay</button><button>Jump</button><button>Nap</button><button>Hide</button>
+    </div>
+    <form id="cat-chat" autocomplete="off">
+      <input id="cat-input" aria-label="Talk to Little Guy" maxlength="240" placeholder="Try “show my pins”">
+      <button aria-label="Send message">↑</button>
+    </form>
+  </section>
 </body>
 </html>

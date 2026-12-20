@@ -58,6 +58,7 @@ const sections = {
 let db, notes = [], section = 'notes', filterTag = '', ascending = false;
 // One live region for transient feedback. Actionable notices wait while focused.
 function toast(title, {detail='',symbol='tick',tone='success',label,run,key,host=document.body}={}) {
+  if(title!=='Note saved') littleReaction(title);
   const stack=$('notifications');
   if(stack.parentElement!==host) {
     for(const old of [...stack.children]) old.dismiss();
@@ -381,6 +382,7 @@ function belongs(note, key) {
 }
 function navigate(key,tag='') {
   section = key;
+  littleReaction(key);
   filterTag = tag;
   $('query').value = '';
   toggleSidebar(false);
@@ -430,7 +432,7 @@ function card(note) {
       input.onchange = () => {
         const updated = structuredClone(note);
         updated.items[index].done = input.checked;
-        put(updated).catch(error=>{input.checked=item.done;reportError(error)});
+        put(updated).then(()=>littleReaction(input.checked?"checked":"unchecked")).catch(error=>{input.checked=item.done;reportError(error)});
       };
       label.append(input,node('span','',item.text));
       entry.append(label);
@@ -590,14 +592,84 @@ function showMedia() {
   element.src=draft.media;
   $('attachment').append(element);
 }
-function segment(a,b,style) {
-  ctx.strokeStyle=style.ink;
-  ctx.lineCap='round';
-  ctx.lineWidth=style.width;
-  ctx.beginPath();
-  ctx.moveTo(a.x,a.y);
-  ctx.lineTo(b.x,b.y);
-  ctx.stroke();
+const toolWidths = {pen:6,nib:12,pencil:5,marker:18,wash:26,rubber:24};
+const underlay = document.createElement("canvas");
+underlay.width=canvas.width;
+underlay.height=canvas.height;
+const baseInk=underlay.getContext("2d");
+function paintLine(c,{points,ink,width,tool}) {
+  c.save();
+  c.fillStyle=c.strokeStyle=ink;
+  c.lineJoin="round";
+  c.lineCap="round";
+  const path=new Path2D();
+  path.moveTo(points[0].x,points[0].y);
+  for (const p of points) path.lineTo(p.x,p.y);
+  if(points.length===1) path.lineTo(points[0].x+.01,points[0].y);
+  function trace(w,alpha=1) {
+    c.globalAlpha=alpha;
+    c.lineWidth=w;
+    c.stroke(path);
+  }
+  if(tool==="rubber") {
+    c.globalCompositeOperation="destination-out";
+    trace(width);
+  } else if(tool==="marker") {
+    c.lineCap="square";
+    trace(width,.43);
+    c.translate(0,-width*.38);
+    trace(width*.2,.2);
+  } else if(tool==="wash") {
+    for(let i=4;i>=0;i--) trace(width*(.65+i*.25),.04+.018*(4-i));
+    c.translate(0,width*.26);
+    trace(width*.2,.06);
+  } else if(tool==="nib") {
+    trace(width*.18);
+    const nib=width*.42;
+    for(let i=1;i<points.length;i++) {
+      const a=points[i-1], b=points[i];
+      c.beginPath();
+      c.moveTo(a.x-nib,a.y+nib); c.lineTo(a.x+nib,a.y-nib);
+      c.lineTo(b.x+nib,b.y-nib); c.lineTo(b.x-nib,b.y+nib);
+      c.fill();
+    }
+  } else if(tool==="pencil") {
+    trace(width*.7,.28);
+    let seed=37;
+    const noise=()=>((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+    c.globalAlpha=.58;
+    const grain=Math.max(.9,width*.09);
+    for(let i=1;i<points.length;i++) {
+      const a=points[i-1], b=points[i], dx=b.x-a.x, dy=b.y-a.y;
+      const n=Math.min(320,Math.ceil(Math.hypot(dx,dy)*width*.55/(grain*grain)));
+      for(let k=0;k<n;k++){
+        const t=noise();
+        c.fillRect(a.x+t*dx+(noise()-.5)*width,a.y+t*dy+(noise()-.5)*width,grain,grain*1.6);
+      }
+    }
+  } else trace(width);
+  c.restore();
+}
+function inkStyle(){
+  return {tool:$("instrument").value,ink:$("pen").value,width:+$("size").value};
+}
+function sampleInk(){
+  const c=$("ink-sample").getContext("2d");
+  c.clearRect(0,0,180,64);
+  if($("instrument").value==="rubber"){c.fillStyle="#cbb5ff"; c.fillRect(10,9,160,46);}
+  paintLine(c,{...inkStyle(),points:Array.from({length:100},(_,i)=>({x:19+i*1.43,y:32+12*Math.cos(i*.085)}))});
+}
+$("instrument").onchange=()=>{
+  $("size").value=toolWidths[$("instrument").value];
+  sampleInk();
+};
+$("size").oninput=()=>{toolWidths[$("instrument").value]=+$("size").value;sampleInk()};
+$("pen").oninput=sampleInk;
+sampleInk();
+function refreshInk(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(underlay,0,0);
+  paintLine(ctx,activeLine);
 }
 function redraw() {
   ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -607,7 +679,7 @@ function redraw() {
     const w=previewImage.width*scale,h=previewImage.height*scale;
     ctx.drawImage(previewImage,(canvas.width-w)/2,(canvas.height-h)/2,w,h);
   }
-  for(const line of strokes.slice(cut+1)) line.points.forEach((point,i)=>segment(line.points[i-1]||point,point,line));
+  for(const line of strokes.slice(cut+1)) paintLine(ctx,line);
   $('undo').disabled=!strokes.length;
 }
 function point(e) {
@@ -619,16 +691,18 @@ canvas.onpointerdown = e => {
   canvas.setPointerCapture(e.pointerId);
   dirty=true;
   const p=point(e);
-  activeLine={ink:$('pen').value,width:+$('size').value,points:[p]};
+  baseInk.clearRect(0,0,canvas.width,canvas.height);
+  baseInk.drawImage(canvas,0,0);
+  activeLine={...inkStyle(),points:[p]};
   strokes.push(activeLine);
-  segment(p,p,activeLine);
+  refreshInk();
   $('undo').disabled=false;
 };
 canvas.onpointermove = e=>{
   if(!activeLine || !canvas.hasPointerCapture(e.pointerId)) return;
   const p=point(e);
-  segment(activeLine.points.at(-1),p,activeLine);
   activeLine.points.push(p);
+  refreshInk();
 };
 canvas.onlostpointercapture=()=>{activeLine=null};
 $('undo').onclick=()=>{strokes.pop();redraw()};
@@ -730,6 +804,7 @@ $('save').onclick=async()=>{
     $('editor').close();
     dirty=false;
     navigate(item.state==='archive'?'archive':'notes');
+    littleReaction('saved-'+item.type);
     toast('Note saved',{detail:item.remindAt?'Reminder · '+timeText(item.remindAt):item.title||types[item.type]});
   } catch {editorError('Could not save. Check your storage and try again.');}
   finally {busy=false;}
@@ -827,9 +902,19 @@ $('samples').onclick=async()=>{
     toast('Example notes removed');
   } catch { backupMessage('Could not remove examples.',true); }
 };
+function clearPasswords() {
+  $('backup-password').value='';
+  $('backup-confirm').value='';
+}
+$('prefs').addEventListener('close',clearPasswords);
 $('export').onclick=async()=>{
+  const password=$('backup-password').value;
+  if(!crypto.subtle) return backupMessage('Open Scribbly over HTTPS or localhost for encrypted backups.',true);
+  if(password.trim().length<12) return backupMessage('Use at least 12 characters for your backup password.',true);
+  if(password!==$('backup-confirm').value) return backupMessage('The passwords do not match.',true);
+  $('export').disabled=true;
   try {
-    const data=JSON.stringify({scribbly:1,notes});
+    const data=await protectBackup({scribbly:1,notes},password);
     if (window.go?.main?.Desktop) {
       if (!await window.go.main.Desktop.SaveBackup(data)) return;
     } else {
@@ -839,8 +924,9 @@ $('export').onclick=async()=>{
       link.click();
       setTimeout(()=>URL.revokeObjectURL(link.href),30000);
     }
-    backupMessage('Backup exported.');
+    backupMessage('Encrypted backup exported.');
   } catch { backupMessage('Export failed. Try another destination.',true); }
+  finally { clearPasswords(); $('export').disabled=false; }
 };
 $('import').onclick=()=>$('backup').click();
 $('backup').onchange=async()=>{
@@ -848,7 +934,8 @@ $('backup').onchange=async()=>{
   if(!file) return;
   $('backup').value='';
   try {
-    const data=JSON.parse(await file.text());
+    const password=$('backup-password').value;
+    const data=await readBackup(JSON.parse(await file.text()),password);
     if (data.scribbly!==1 || !Array.isArray(data.notes) || !data.notes.every(validNote)) throw Error();
     const known=new Set(notes.map(n=>n.id));
     const incoming=data.notes.filter(n=>{
@@ -858,10 +945,11 @@ $('backup').onchange=async()=>{
     });
     await change(store=>incoming.forEach(note=>store.add({...note,sample:false})));
     backupMessage('Imported '+incoming.length+' of '+data.notes.length+' notes.');
-  } catch { backupMessage('Import failed. Check your backup and available storage.',true); }
+  } catch { backupMessage('Import failed. Check your password, backup and available storage.',true); }
+  finally { clearPasswords(); }
 };
 document.addEventListener('keydown',e=>{
-  if($('confirm').open || $('prefs').open) return;
+  if(!$('cat-panel').hidden || $('confirm').open || $('prefs').open) return;
   if($('editor').open) {
     if((e.ctrlKey||e.metaKey)&&e.key==='s') {e.preventDefault();$('save').click();}
     return;
@@ -882,5 +970,299 @@ async function start() {
     all('[data-new],#export,#import').forEach(button=>button.disabled=true);
   }
 }
+// Little Guy only receives event names. Conversation text lives in this tab.
+let littleReaction=()=>{};
+function setupLittleGuy(){
+  const pet=$('little-guy'),button=$('cat-button'),panel=$('cat-panel'),toggle=$('cat-enabled');
+  const log=$('cat-log'),bubble=$('cat-bubble'),input=$('cat-input');
+  const body=button.querySelector('.cat-body'),paws=all('#cat-walk .paw');
+  button.querySelector('img').src=kitten;
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const actions=all('#cat-commands button');
+  let mode=preference('little-guy')||'Hide',quiet=preference('cat-quiet')==='true';
+  let x=innerWidth-98,y=innerHeight-100,tx=x,ty=y,frame=0,last=0,phase=0;
+  let drag=null,dragged=false,bubbleTimer,searchTimer,restTimer,previous=0;
+  const ceiling=()=>document.body.classList.contains('desktop')?$('toolbar').offsetHeight+4:38;
+  const clamp=(v,limit,min=0)=>Math.min(Math.max(min,v),Math.max(limit,min));
+  const modal=()=>document.querySelector('dialog[open]');
+  let jump=null,restSince=0,turn=0;
+  function anchor(el){
+    const width=el.offsetWidth,height=el.offsetHeight;
+    el.style.left=clamp(x+37-width/2,innerWidth-width-10,10)+'px';
+    const gap=jump?96:5;
+    const pos=y>height+41+gap?y-height-gap:y+66;
+    el.style.top=clamp(pos,innerHeight-height-10,40)+'px';
+  }
+  function settle(){
+    pet.classList.remove('walking');
+    last=restSince=turn=0;
+  }
+  function move(nx,ny){
+    nx=clamp(nx,innerWidth-74);
+    ny=clamp(ny,innerHeight-60,ceiling());
+    const dx=nx-x,dy=ny-y,d=Math.hypot(dx,dy);
+    x=nx;y=ny;
+    pet.style.transform='translate3d('+x+'px,'+y+'px,0)';
+    if(d>.25&&!reduced.matches){
+      turn=Math.sign(turn)===Math.sign(dx)?turn+dx:dx;
+      if(Math.abs(turn)>5) pet.classList.toggle('west',turn<0);
+      pet.classList.add('walking');
+      phase=(phase+d*.065)%(Math.PI*2);
+      const step=Math.sin(phase);
+      paws.forEach((paw,i)=>{
+        const side=i===0||i===3?1:-1;
+        const lift=Math.max(0,Math.cos(phase)*side);
+        paw.setAttribute('transform','translate('+side*step*5+' '+(-lift*6)+')');
+      });
+      $('cat-tail').setAttribute('transform','rotate('+(Math.sin(phase+.4)*15)+' 29 43)');
+      $('cat-head').setAttribute('transform','translate(0 '+(Math.cos(phase*2)*1.9)+')');
+    }
+    if(!bubble.hidden) anchor(bubble);
+  }
+  function walk(time){
+    frame=0;
+    const dt=last?Math.min(40,time-last):16;
+    last=time;
+    const distance=Math.hypot(tx-x,ty-y);
+    if(reduced.matches){move(tx,ty);settle();return}
+    if(distance>1){
+      restSince=0;
+      const fraction=Math.min(1-Math.exp(-dt/65),dt*.43/distance);
+      move(x+(tx-x)*fraction,y+(ty-y)*fraction);
+    }else{
+      if(!restSince) restSince=time;
+      if(time-restSince>=155){settle();return}
+    }
+    frame=requestAnimationFrame(walk);
+  }
+  function land(){
+    jump=null;
+    pet.classList.remove('jumping');
+    if(!panel.hidden) anchor(panel);
+    if(!bubble.hidden) anchor(bubble);
+  }
+  function stop(){
+    clearTimeout(restTimer);
+    cancelAnimationFrame(frame);
+    frame=0;tx=x;ty=y;
+    settle();
+    if(jump){jump.cancel();land()}
+  }
+  function follow(e){
+    if(mode!=='Follow'||jump||!panel.hidden||e.buttons||drag||modal()) return;
+    if(pet.contains(e.target)){if(frame) stop();return}
+    const dx=e.clientX-x-37,dy=e.clientY-y-30;
+    const distance=Math.hypot(dx,dy);
+    if(distance<58){tx=x;ty=y;return}
+    if(!frame&&distance<78) return;
+    // Trail the pointer on its approach line, even near viewport edges.
+    tx=clamp(e.clientX-37-dx*60/distance,innerWidth-74);
+    ty=clamp(e.clientY-30-dy*60/distance,innerHeight-60,ceiling());
+    if(!frame) frame=requestAnimationFrame(walk);
+  }
+  function hop(){
+    if(reduced.matches||mode==='Nap'||jump) return;
+    stop();
+    const up=Math.min(86,Math.max(0,y-ceiling()+4));
+    const across=up<35?(x>innerWidth/2?-30:30):0;
+    const peak='translate('+across+'px,-'+up+'px)';
+    pet.classList.add('jumping');
+    jump=body.animate([
+      {transform:'none',offset:0},
+      {transform:'scale(1.12,.76)',offset:.16,easing:'ease-out'},
+      {transform:peak+' scale(.96,1.04)',offset:.49,easing:'ease-in'},
+      {transform:'scale(1.13,.78)',offset:.81,easing:'ease-out'},
+      {transform:'scale(.97,1.04)',offset:.92},
+      {transform:'none',offset:1}
+    ],800);
+    jump.onfinish=()=>{if(jump)land()};
+    if(!panel.hidden) anchor(panel);
+    if(!bubble.hidden) anchor(bubble);
+  }
+  function say(text){
+    clearTimeout(bubbleTimer);
+    bubble.textContent=text;
+    bubble.hidden=false;
+    anchor(bubble);
+    bubbleTimer=setTimeout(()=>bubble.hidden=true,3200);
+  }
+  function message(text,human=false){
+    const row=document.createElement('div');
+    if(human) row.className='human';
+    row.textContent=text;
+    log.append(row);
+    while(log.childElementCount>24) log.firstChild.remove();
+    anchor(panel);
+    log.scrollTop=log.scrollHeight;
+  }
+  function closePanel(){
+    panel.hidden=true;
+    button.setAttribute('aria-expanded','false');
+    input.value='';
+  }
+  function setMode(next){
+    stop();
+    mode=next;
+    preference('little-guy',mode);
+    toggle.checked=mode!=='Hide';
+    pet.hidden=!toggle.checked;
+    pet.classList.toggle('napping',mode==='Nap');
+    if(mode==='Nap') bubble.hidden=true;
+    actions.forEach(a=>a.setAttribute('aria-pressed',String(a.textContent===mode)));
+    if(pet.hidden){closePanel();bubble.hidden=true;log.replaceChildren()}
+  }
+  const replies={Follow:'Mrrp! Lead the way. I’m right behind you!',Stay:'Prrrr… This spot is mine now.',Jump:'Mew! Did you see that?',Nap:'Purrr… Wake me with “follow”. Zzz…'};
+  function command(action){
+    if(action==='Jump'){
+      if(mode==='Nap') setMode('Stay');
+      hop();
+    } else setMode(action);
+    return replies[action];
+  }
+  const events={
+    'saved-text':['Meow!', 'Prrr…', 'Purrfect. Tucked away.','Saved! I’ll guard it.'],
+    'saved-sketch':['Chirrup!', 'Mraaow!', 'A masterpiece! I kept my paws off the paint.'],
+    'saved-image':['A picture for the gallery.'],
+    'saved-list':['List saved. I volunteer for snack duty.'],
+    'saved-audio':['All ears. Your recording is saved.'],
+    'Permanently deleted':['Gone for good.'],
+    'Could not save':['Something went wrong. Keep the editor open while you retry.'],
+    'Note pinned':['I’ll keep this one up top.'],
+    'Note unpinned':['Back with the other notes.'],
+    'Note archived':['Filed away for a rainy day.'],
+    'Note restored':['Look what the cat brought back!'],
+    'Moved to trash':['Into the bin. Undo is still there.'],
+    'Change undone':['A quick paw and it’s back.'],
+    checked:['One less thing to chase!','That deserves a purr.'],
+    unchecked:['Back on the prowl.'],
+    pin:['Your favourites, all in one place.'],
+    check:['What shall we tackle first?'],
+    archive:['The quiet shelf. Shhh.'],
+    trash:['Checking the bin? I do that too.'],
+    night:['My night vision is ready.'],day:['A little sunshine for my paws.'],
+    list:['All lined up.'],grid:['A box for every thought!'],
+    search:['Sniff sniff… found a trail.'],empty:['No tracks. Try a shorter word?'],
+    Reminder:['Time for a little reminder.']
+  };
+  littleReaction=key=>{
+    if(!Object.hasOwn(events,key)||quiet||pet.hidden||mode==='Nap'||!panel.hidden||modal()||document.hidden) return;
+    const now=Date.now();
+    if(now-previous<2200) return;
+    previous=now;
+    const choices=events[key];
+    say(choices[Math.floor(Math.random()*choices.length)]);
+    if(key==='checked'||key==='Note pinned') hop();
+  };
+  function reply(text){
+    const q=text.toLowerCase().replace(/[.!?]+$/,'').trim();
+    const action=actions.find(a=>q===a.textContent.toLowerCase()||q===a.textContent.toLowerCase()+' please');
+    if(action) return command(action.textContent);
+    if(['wake','wake up','follow me','come here'].includes(q)) return command('Follow');
+    if(['sleep','go to sleep'].includes(q)) return command('Nap');
+    if(['sit','stop','stay here'].includes(q)) return command('Stay');
+    if(mode==='Nap') return 'Zzz… say “wake up” to get me moving.';
+    if(/^(me+o+w+|mew+|miaow+|say meow|speak)$/.test(q)) return 'Meow! Mrrrow?';
+    if(/^(purr+|pet|pets|scritches|cuddle)$/.test(q)) return 'Prrrrrr… *slow blink*';
+    if(/^(chirp|chirrup|bird|birds|ekekek)$/.test(q)) return 'Ekekek! Chirrup!';
+    if(/^(hiss|hisss+)$/.test(q)) return 'Hssss…';
+    if(q.startsWith('find ')||q.startsWith('search ')){
+      closePanel();
+      navigate('notes');
+      $('query').value=text.slice(text.indexOf(' ')+1).trim();
+      render();
+      $('query').focus();
+      say($('notes').querySelector('.card')?'Here’s what I sniffed out.':'No tracks for that one.');
+      return;
+    }
+    const routes={'show my pins':'pin','show pins':'pin','show notes':'notes','show archive':'archive','show tasks':'check','show checklists':'check'};
+    if(Object.hasOwn(routes,q)){closePanel();navigate(routes[q]);return}
+    const create={'new sketch':'sketch','new note':'text','new checklist':'list'};
+    if(Object.hasOwn(create,q)){closePanel();document.querySelector('[data-new="'+create[q]+'"]').click();return}
+    if(/how many|progress|left to do/.test(q)){
+      const active=notes.filter(n=>n.state==='active');
+      const left=active.flatMap(n=>n.items).filter(i=>!i.done).length;
+      return 'I count '+active.length+' active notes, '+active.filter(n=>n.pinned).length+' pinned, and '+left+' unchecked items.';
+    }
+    if(/^(hi|hey|hello|meow|mew|hiya)\b/.test(q)) return 'Mrrp! Want a sketch idea or help finding a note?';
+    if(/love|pet you|good (cat|kitty)|thank/.test(q)){hop();return 'Prrrrr. A chin scratch for me?'}
+    if(/sad|tired|stress|overwhelm/.test(q)) return 'Let’s take a stretch. Then pick just one tiny thing to do.';
+    if(/idea|draw|inspire/.test(q)){
+      const ideas=['Draw a cat running a tiny bookshop.','Sketch a forest inside a teacup.','What would your desk look like from my height?'];
+      return ideas[Math.floor(Math.random()*ideas.length)];
+    }
+    if(/who are you|your name/.test(q)) return 'I’m Little Guy, your local Scribbly cat. I know a few commands and a lot about naps.';
+    return 'Try “follow me”, “jump”, “find groceries”, “show my pins”, “new sketch” or “how many tasks?”';
+  }
+  $('cat-chat').onsubmit=e=>{
+    e.preventDefault();
+    const text=input.value.trim();
+    if(!text) return;
+    input.value='';
+    message(text,true);
+    const answer=reply(text);
+    if(answer&&!panel.hidden) message(answer);
+    if(!panel.hidden) input.focus();
+  };
+  function updateQuiet(){
+    $('cat-mute').textContent=quiet?'Unmute':'Quiet';
+    $('cat-mute').setAttribute('aria-label',quiet?'Enable reactions':'Mute reactions');
+    $('cat-mute').setAttribute('aria-pressed',String(quiet));
+  }
+  $('cat-mute').onclick=()=>{quiet=!quiet;preference('cat-quiet',String(quiet));updateQuiet()};
+  toggle.onchange=()=>setMode(toggle.checked?'Follow':'Hide');
+  button.onpointerdown=e=>{
+    if(e.button!==0) return;
+    stop();
+    drag={x:e.clientX-x,y:e.clientY-y,startX:e.clientX,startY:e.clientY};
+    dragged=false;
+    button.setPointerCapture(e.pointerId);
+  };
+  button.onpointermove=e=>{
+    if(!drag||(!dragged&&Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)<5)) return;
+    if(!dragged){closePanel();setMode('Stay')}
+    dragged=true;
+    move(e.clientX-drag.x,e.clientY-drag.y);
+    clearTimeout(restTimer);
+    restTimer=setTimeout(settle,110);
+  };
+  button.onlostpointercapture=()=>{drag=null;stop()};
+  button.onclick=e=>{
+    if(dragged&&e.detail){dragged=false;return}
+    if(!panel.hidden) return closePanel();
+    bubble.hidden=true;
+    stop();
+    panel.hidden=false;
+    button.setAttribute('aria-expanded','true');
+    if(!log.childElementCount) message('Mrrp! I can find notes, count tasks or suggest a sketch. Type “help” for commands.');
+    anchor(panel);
+    input.focus({preventScroll:true});
+  };
+  for(const a of actions) a.onclick=()=>{
+    closePanel();
+    const response=command(a.textContent);
+    if(response) say(response);
+  };
+  $('cat-close').onclick=()=>{closePanel();button.focus()};
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){closePanel();button.focus()}});
+  document.addEventListener('pointerdown',e=>{if(!pet.contains(e.target)&&!panel.contains(e.target))closePanel()});
+  document.addEventListener('pointermove',follow,{passive:true});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+  document.addEventListener('focusin',e=>{
+    if(!panel.hidden && !pet.contains(e.target) && !panel.contains(e.target)) closePanel();
+  });
+  $('theme').addEventListener('click',()=>littleReaction(dark?'night':'day'));
+  $('view').addEventListener('click',()=>littleReaction(list?'list':'grid'));
+  $('query').addEventListener('input',()=>{
+    clearTimeout(searchTimer);
+    searchTimer=setTimeout(()=>{if($('query').value.trim()) littleReaction($('notes').querySelector('.card')?'search':'empty')},700);
+  });
+  window.addEventListener('resize',()=>{
+    stop();move(x,y);settle();
+    if(!panel.hidden)anchor(panel);
+    if(!bubble.hidden)anchor(bubble);
+  });
+  move(x,y);updateQuiet();setMode(mode);
+}
 setupWindow();
+setupLittleGuy();
 start();

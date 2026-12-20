@@ -249,3 +249,56 @@ canvas{background:#ffffffc4;border-radius:14px;width:100%;touch-action:none;curs
   header .icon{width:34px}
 }
 @media(prefers-reduced-motion:reduce){.notice::after{display:none}}
+
+.key-field {display:grid;gap:5px;margin:12px 0;font-size:14px;font-weight:600}
+.key-field input {font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:12px;padding:10px;min-width:0}
+#prefs {max-height:90dvh;overflow-y:auto}
+
+#instruments{gap:8px;margin-top:8px}
+#instrument{background:var(--paper);color:var(--ink);font:inherit;border:1px solid var(--rule);border-radius:10px;padding:6px}
+#ink-sample{width:86px;height:32px;cursor:default;background:#fff}
+#instruments #size{width:97px}
+.cat-setting{padding:10px 0;font-weight:600;cursor:pointer}
+.cat-setting input{accent-color:#7542ee;width:18px;height:18px}
+#little-guy{position:fixed;z-index:5;left:0;top:0;width:74px;height:60px;pointer-events:none}
+#cat-button{touch-action:none;width:100%;height:100%;pointer-events:auto;background:transparent;cursor:grab}
+#cat-button:active{cursor:grabbing}
+#cat-button:active{transform:none}
+#cat-button:before{content:"";position:absolute;inset:auto 15% 2px;height:7px;background:#29184929;border-radius:50%;filter:blur(2px)}
+.cat-body{position:relative;display:block;width:100%;height:100%;pointer-events:none;transform-origin:center bottom;filter:drop-shadow(0 3px 3px #22123924)}
+#cat-button .cat-body>*{position:absolute;inset:0;width:100%;height:100%;fill:#fffaf0;stroke:#292136;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+#cat-button svg,#little-guy:is(.walking,.jumping,.napping) img{opacity:0}
+#little-guy.walking #cat-walk,#little-guy.napping #cat-nap,#little-guy.jumping #cat-leap{opacity:1}
+#little-guy.west #cat-walk{transform:scaleX(-1)}
+#little-guy.napping:after{content:"z Z";position:absolute;right:3px;top:1px;font:bold 13px system-ui;color:var(--ink)}
+@media(prefers-reduced-motion:no-preference){
+  #cat-button .cat-body>*{transition:opacity 85ms linear}
+  #little-guy.napping:after{animation:cat-dream 2.5s ease-out infinite}
+  #little-guy.jumping #cat-button:before{animation:cat-shadow .8s ease-in-out}
+}
+@keyframes cat-dream{0%{opacity:0;transform:translate(-5px,8px) scale(.6)}35%{opacity:1}100%{opacity:0;transform:translate(5px,-9px)}}
+@keyframes cat-shadow{50%{opacity:.35;transform:scale(.55)}}
+#cat-panel,#cat-bubble{position:fixed;z-index:21;color:var(--ink);background:var(--paper);border:1px solid var(--rule);box-shadow:0 16px 45px #22153722,0 2px 7px #2215370d;overflow-wrap:anywhere}
+#cat-panel{width:min(310px,calc(100vw - 20px));max-height:calc(100dvh - 56px);overflow:auto;border-radius:26px;padding:15px;display:grid;gap:12px}
+#cat-bubble{padding:10px 15px;font-size:14px;border-radius:20px 20px 20px 8px;max-width:min(226px,80vw);pointer-events:none}
+.cat-title,#cat-chat,#cat-commands{display:flex;align-items:center;gap:5px}
+.cat-title strong{font-size:17px;letter-spacing:-.5px;margin-right:auto}
+.cat-title button{border-radius:99px;color:var(--quiet);font-size:12px;padding:4px 9px}
+#cat-close{font-size:22px;line-height:24px}
+#cat-commands{flex-wrap:wrap;gap:4px}
+#cat-commands button{flex:1;font-size:12px;padding:7px 6px;background:var(--hover);border-radius:99px}
+#cat-commands button:hover,#cat-commands button[aria-pressed=true],#cat-mute[aria-pressed=true]{background:var(--selected);color:var(--purple)}
+#cat-log{display:flex;flex-direction:column;gap:7px;overflow:auto;max-height:min(182px,32vh);font-size:14px;scrollbar-width:thin}
+#cat-log div{max-width:92%;padding:10px 13px;border-radius:18px 18px 18px 5px;align-self:flex-start;background:var(--selected)}
+#cat-log .human{align-self:flex-end;background:#7145e7;color:white;border-radius:18px 18px 5px 18px}
+#cat-chat{border-radius:24px;border:1px solid var(--rule);padding:5px 5px 5px 14px}
+#cat-chat:focus-within{border-color:var(--purple)}
+#cat-input{flex:1;font-size:14px;outline:none}
+#cat-chat button{width:32px;height:32px;background:#7145e7;color:white;border-radius:50%;font-size:20px}
+body:has(dialog[open]) :is(#little-guy,#cat-panel,#cat-bubble){display:none}
+@media(prefers-reduced-motion:no-preference){
+  #cat-panel,#cat-bubble{animation:cat-pop .22s cubic-bezier(.2,.8,.3,1.2)}
+  #little-guy.napping .cat-body{animation:cat-breathe 2.4s ease-in-out infinite alternate}
+}
+@keyframes cat-pop{from{opacity:0;transform:translateY(7px) scale(.94)}}
+@keyframes cat-breathe{to{transform:scaleY(.93)}}
