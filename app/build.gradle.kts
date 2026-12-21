@@ -14,7 +14,7 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
     }
 
     buildTypes {
@@ -41,6 +41,13 @@ android {
       resources {
         excludes += "/META-INF/{AL2.0,LGPL2.1}"
       }
+    }
+}
+
+// Keep existing debug libraries intact when installing a signed public build.
+androidComponents {
+    onVariants(selector().withBuildType("release")) {
+        it.applicationId.set("com.sohamtawde.scribbly")
     }
 }
 

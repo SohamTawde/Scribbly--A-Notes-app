@@ -43,6 +43,10 @@ On Windows and the web, you can switch between a grid and a list, sort by title 
 
 ## Quick start
 
+[Download Android APK](https://github.com/SohamTawde/Scribbly--A-Notes-app/releases/latest/download/Scribbly-Android.apk) · [Download Windows x64 ZIP](https://github.com/SohamTawde/Scribbly--A-Notes-app/releases/latest/download/Scribbly-Windows-x64.zip) · [Release notes](https://github.com/SohamTawde/Scribbly--A-Notes-app/releases/latest)
+
+The signed Android app installs alongside earlier debug builds and starts with its own library. Keep your test installation if you have notes there. Uninstalling it removes its local data.
+
 Choose your platform below. Windows and the web share an editor, but each keeps its own library. See [Backups](#backups) to move notes between them.
 
 ### Web
