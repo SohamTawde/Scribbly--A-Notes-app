@@ -108,10 +108,10 @@ fun EditorScreen(
         ) {
             ScribbleCanvasDialog(
                 onDismiss = onNavigateBack,
-                onSave = { path ->
+                onSave = { path, suggestedTitle ->
                     viewModel.noteScribblePath = path
                     if (viewModel.noteTitle.isBlank()) {
-                        viewModel.noteTitle = "Sketch Note"
+                        viewModel.noteTitle = suggestedTitle ?: "Sketch Note"
                     }
                     viewModel.saveEditingNote()
                     onNavigateBack()
@@ -125,12 +125,13 @@ fun EditorScreen(
     // Quick action trigger from dashboard (voice, image)
     LaunchedEffect(startAction) {
         when (startAction) {
-            "voice" -> showVoiceRecorder = true
+            "list" -> if (noteId == 0L && viewModel.noteContent.isEmpty()) viewModel.noteContent = "- [ ] "
             "image" -> showPhotoMenu = true
         }
     }
 
     // Audio player state
+    var newRecording by remember(noteId) { mutableStateOf<String?>(null) }
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var isAudioPlaying by remember { mutableStateOf(false) }
 
@@ -141,12 +142,17 @@ fun EditorScreen(
     }
 
     // FileProvider image capture setup
-    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+    var pendingCameraFile by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<File?>(null) }
     val takePhotoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
-        if (success && pendingCameraFile != null) {
-            viewModel.noteImageUri = pendingCameraFile!!.absolutePath
+        val photo = pendingCameraFile
+        pendingCameraFile = null
+        if (success && photo != null && photo.length() > 0) {
+            viewModel.noteImageUri = photo.absolutePath
+        } else {
+            photo?.delete()
+            if (success) Toast.makeText(context, "No photo was saved. Please try again.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -203,12 +209,42 @@ fun EditorScreen(
         else Toast.makeText(context, "Camera permission is required for scan", Toast.LENGTH_SHORT).show()
     }
 
-    // Audio permission launcher
+    // Keep the requested action across the system permission dialog.
+    var pendingSpeech by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var voiceOpened by androidx.compose.runtime.saveable.rememberSaveable(noteId,startAction) { mutableStateOf(false) }
+    var micDenied by remember { mutableStateOf(false) }
+    fun openMicrophone(speech: Boolean) {
+        if (speech) showSpeechDialog = true else showVoiceRecorder = true
+    }
     val audioPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
+        ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) showVoiceRecorder = true
-        else Toast.makeText(context, "Audio permission is required to record", Toast.LENGTH_SHORT).show()
+        if (granted) openMicrophone(pendingSpeech) else micDenied = true
+    }
+    fun requestMicrophone(speech: Boolean = false) {
+        pendingSpeech = speech
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+            openMicrophone(speech)
+        else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+    LaunchedEffect(startAction) {
+        if (startAction == "voice" && !voiceOpened) {
+            voiceOpened = true
+            requestMicrophone()
+        }
+    }
+    if (micDenied) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { micDenied = false },
+            title = { Text("Microphone access is off") },
+            text = { Text("Allow microphone access in Scribbly’s app permissions, then try again.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                micDenied = false
+                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + context.packageName)))
+            }) { Text("App settings") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { micDenied = false }) { Text("Cancel") } }
+        )
     }
 
     // Theme & colors
@@ -343,7 +379,7 @@ fun EditorScreen(
         val current = contentValue
         val text = current.text
         val pos = current.selection.start
-        val lineStart = text.lastIndexOf('\n', (pos - 1).coerceAtLeast(0)).let { if (it == -1) 0 else it + 1 }
+        val lineStart = text.lastIndexOf('\n', pos - 1).let { if (it == -1) 0 else it + 1 }
         val lineEnd = text.indexOf('\n', pos).let { if (it == -1) text.length else it }
         val line = text.substring(lineStart, lineEnd)
 
@@ -363,13 +399,13 @@ fun EditorScreen(
         val current = contentValue
         val text = current.text
         val pos = current.selection.start
-        val lineStart = text.lastIndexOf('\n', (pos - 1).coerceAtLeast(0)).let { if (it == -1) 0 else it + 1 }
+        val lineStart = text.lastIndexOf('\n', pos - 1).let { if (it == -1) 0 else it + 1 }
         val lineEnd = text.indexOf('\n', pos).let { if (it == -1) text.length else it }
         val line = text.substring(lineStart, lineEnd)
 
         val (newLine, diff) = when {
-            line.startsWith("- [ ] ") -> Pair(line.removePrefix("- [ ] "), -6)
-            line.startsWith("- [x] ") -> Pair(line.removePrefix("- [x] "), -6)
+            line.startsWith("- [ ] ") -> Pair("- [x] " + line.drop(6), 0)
+            line.startsWith("- [x] ", ignoreCase = true) -> Pair(line.drop(6), -6)
             line.startsWith("- ") -> Pair("- [ ] " + line.removePrefix("- "), 4)
             else -> Pair("- [ ] $line", 6)
         }
@@ -380,10 +416,11 @@ fun EditorScreen(
     }
 
     fun saveAndExit() {
-        viewModel.saveEditingNote()
+        if (viewModel.editingNoteId == noteId) viewModel.saveEditingNote()
         onNavigateBack()
     }
 
+    androidx.activity.compose.BackHandler { saveAndExit() }
     CompositionLocalProvider(LocalContentColor provides contentColor) {
         Scaffold(
             topBar = {
@@ -404,7 +441,9 @@ fun EditorScreen(
                                 onSuccess = { viewModel.noteIsLocked = false }
                             )
                         } else {
-                            viewModel.noteIsLocked = true
+                            authenticateBiometricInEditor(context, title = "Lock note",
+                                onSuccess = { viewModel.vaultOpen.value = true; viewModel.noteIsLocked = true },
+                                onError = { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() })
                         }
                     },
                     onShareClick = {
@@ -460,9 +499,7 @@ fun EditorScreen(
                     },
                     onSketch = { showScribbleDialog = true },
                     onSpeech = {
-                        val status = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
-                        if (status == PackageManager.PERMISSION_GRANTED) showSpeechDialog = true
-                        else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        requestMicrophone(speech = true)
                     },
                     onCameraMenu = { showPhotoMenu = true },
                     contentColor = contentColor,
@@ -475,13 +512,14 @@ fun EditorScreen(
             Column(
                 modifier = Modifier
                     .padding(paddingValues)
+                .paperDots(MaterialTheme.colorScheme.onBackground)
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 8.dp)
             ) {
                 // ── Editor Note Card (Matches Image 1 Create Note screen) ────
                 Card(
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = cardColor),
                     border = BorderStroke(
                         1.dp,
@@ -505,7 +543,7 @@ fun EditorScreen(
                                     .padding(bottom = 14.dp)
                             ) {
                                 AsyncImage(
-                                    model = File(path),
+                                    model = com.example.notes.data.local.VaultMedia.image(path),
                                     contentDescription = "Note image",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
@@ -538,7 +576,7 @@ fun EditorScreen(
                                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
                             ) {
                                 AsyncImage(
-                                    model = File(path),
+                                    model = com.example.notes.data.local.VaultMedia.image(path),
                                     contentDescription = "Note sketch",
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier
@@ -584,7 +622,7 @@ fun EditorScreen(
                                             } else {
                                                 try {
                                                     mediaPlayer = MediaPlayer().apply {
-                                                        setDataSource(audioPath)
+                                                        com.example.notes.data.local.VaultMedia.play(this, audioPath)
                                                         prepare()
                                                         start()
                                                         setOnCompletionListener {
@@ -621,6 +659,8 @@ fun EditorScreen(
                                         mediaPlayer?.release()
                                         mediaPlayer = null
                                         isAudioPlaying = false
+                                        newRecording?.let { File(it).delete() }
+                                        newRecording = null
                                         viewModel.noteAudioPath = null
                                     }) {
                                         Icon(
@@ -828,9 +868,7 @@ fun EditorScreen(
                             active = (viewModel.noteAudioPath != null),
                             glassy = glassyUiEnabled,
                             onClick = {
-                                val status = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
-                                if (status == PackageManager.PERMISSION_GRANTED) showVoiceRecorder = true
-                                else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                requestMicrophone()
                             }
                         )
                     }
@@ -963,6 +1001,11 @@ fun EditorScreen(
         VoiceRecorderScreen(
             onDismiss = { showVoiceRecorder = false },
             onSaved = { path ->
+                mediaPlayer?.release()
+                mediaPlayer = null
+                isAudioPlaying = false
+                newRecording?.takeIf { it != path }?.let { File(it).delete() }
+                newRecording = path
                 viewModel.noteAudioPath = path
                 showVoiceRecorder = false
                 Toast.makeText(context, "Voice note attached", Toast.LENGTH_SHORT).show()
@@ -984,22 +1027,13 @@ fun EditorScreen(
     // Scribble canvas dialog (Images 4 & 5)
     if (showScribbleDialog) {
         ScribbleCanvasDialog(
-            onDismiss = {
-                showScribbleDialog = false
-                if (startAction == "draw") {
-                    onNavigateBack()
-                }
-            },
-            onSave = { path ->
+            onDismiss = { showScribbleDialog = false },
+            onSave = { path, suggestedTitle ->
                 viewModel.noteScribblePath = path
-                showScribbleDialog = false
-                if (startAction == "draw") {
-                    if (viewModel.noteTitle.isBlank()) {
-                        viewModel.noteTitle = "Sketch Note"
-                    }
-                    viewModel.saveEditingNote()
-                    onNavigateBack()
+                if (suggestedTitle != null && viewModel.noteTitle.isBlank()) {
+                    viewModel.noteTitle = suggestedTitle
                 }
+                showScribbleDialog = false
             },
             initialScribblePath = viewModel.noteScribblePath
         )
@@ -1381,7 +1415,7 @@ private fun TagPickerEditorDialog(
 // Helpers: Smart Text Tools & Camera URI
 // ─────────────────────────────────────────────────────────────────────────────
 
-private fun generateSmartTitle(content: String): String {
+internal fun generateSmartTitle(content: String): String {
     if (content.isBlank()) return ""
     val firstMeaningful = content.lines()
         .map { it.trim() }
@@ -1389,14 +1423,14 @@ private fun generateSmartTitle(content: String): String {
     val cleaned = firstMeaningful
         .replace(Regex("^#{1,6}\\s*"), "")
         .replace(Regex("^[-*>]\\s+"), "")
-        .replace(Regex("^[-*\\[\\] xX]+\\s*"), "")
+        .replace(Regex("^\\[[ xX]\\]\\s*"), "")
         .replace(Regex("[*~`_]"), "")
         .trim()
     val words = cleaned.split(Regex("\\s+")).take(5)
     return words.joinToString(" ").replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
 }
 
-private fun summarizeText(content: String): String {
+internal fun summarizeText(content: String): String {
     val sentences = content.split(Regex("(?<=[.!?])\\s+"))
         .map { it.trim() }
         .filter { it.length > 10 }
@@ -1404,7 +1438,7 @@ private fun summarizeText(content: String): String {
     return sentences.take(3).joinToString("\n") { "• $it" }
 }
 
-private fun polishTextForClarity(content: String): String {
+internal fun polishTextForClarity(content: String): String {
     return content.lines().joinToString("\n") { line ->
         val trimmed = line.trim()
         if (trimmed.isEmpty()) ""
@@ -1417,17 +1451,17 @@ private fun polishTextForClarity(content: String): String {
     }
 }
 
-private fun convertTextToBullets(content: String): String {
+internal fun convertTextToBullets(content: String): String {
     return content.lines()
         .map { it.trim() }
         .filter { it.isNotBlank() }
         .joinToString("\n") { line ->
-            if (line.startsWith("- [ ]") || line.startsWith("- [x]")) line
+            if (line.startsWith("- [ ]") || line.startsWith("- [x]", ignoreCase = true)) line
             else "- [ ] " + line.removePrefix("-").removePrefix("•").trim()
         }
 }
 
-private fun createCameraImageUri(context: Context): Pair<Uri, File> {
+internal fun createCameraImageUri(context: Context): Pair<Uri, File> {
     val dir = File(context.filesDir, "images").apply { mkdirs() }
     val file = File(dir, "photo_${System.currentTimeMillis()}.jpg")
     val authority = "${context.packageName}.fileprovider"
@@ -1459,7 +1493,7 @@ private fun authenticateBiometricInEditor(
     onError: (String) -> Unit = {}
 ) {
     val executor = ContextCompat.getMainExecutor(context)
-    val activity = context as? androidx.fragment.app.FragmentActivity ?: run { onSuccess(); return }
+    val activity = context as? androidx.fragment.app.FragmentActivity ?: run { onError("Authentication unavailable"); return }
 
     val prompt = androidx.biometric.BiometricPrompt(
         activity, executor,

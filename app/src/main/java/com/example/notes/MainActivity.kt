@@ -42,6 +42,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 else -> isSystemInDarkTheme()
             }
 
+            androidx.compose.runtime.SideEffect {
+                androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
+                }
+            }
             NotesTheme(darkTheme = darkTheme) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (glassyUiEnabled) {
@@ -52,7 +58,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         modifier = Modifier.fillMaxSize(),
                         color = if (glassyUiEnabled) Color.Transparent else MaterialTheme.colorScheme.background
                     ) {
-                        MainNavigation(viewModel = noteViewModel)
+                        val cat = androidx.compose.runtime.remember { com.example.notes.ui.screens.CatState(application) }
+                        androidx.compose.runtime.CompositionLocalProvider(com.example.notes.ui.screens.LocalCat provides cat) {
+                            MainNavigation(viewModel = noteViewModel)
+                        }
                     }
                 }
             }

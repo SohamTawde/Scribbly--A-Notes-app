@@ -809,14 +809,36 @@ $('save').onclick=async()=>{
   } catch {editorError('Could not save. Check your storage and try again.');}
   finally {busy=false;}
 };
+function playableAudio(src) {
+  return new Promise(resolve=>{
+    const probe=new Audio();
+    const timer=setTimeout(()=>finish(false),10000);
+    function finish(ok){
+      clearTimeout(timer);
+      probe.onloadeddata=probe.onerror=null;
+      probe.removeAttribute('src');
+      probe.load();
+      resolve(ok);
+    }
+    probe.preload='auto';
+    probe.onloadeddata=()=>finish(true);
+    probe.onerror=()=>finish(false);
+    probe.src=src;
+  });
+}
 function attach(file) {
   if(file.size>limit) {editorError('Please choose a file under 12 MB.');return;}
   const reader=new FileReader();
   busy=true;
   reader.onerror=()=>{busy=false;editorError('Cannot read this file.')};
-  reader.onload=()=>{
-    busy=false;
-    if(!allowedMedia(reader.result,draft.type)){editorError('Unsupported file type.');return;}
+  reader.onload=async()=>{
+    try {
+      if(!allowedMedia(reader.result,draft.type)){editorError('Unsupported file type.');return;}
+      if(draft.type==='audio' && !await playableAudio(reader.result)){
+        editorError('No playable audio. Record a longer clip or choose another file.');
+        return;
+      }
+    } finally {busy=false}
     draft.media=reader.result;
     dirty=true;
     editorError();
@@ -1037,6 +1059,8 @@ function setupLittleGuy(){
   }
   function land(){
     jump=null;
+    body.style.transform='';
+    tx=x;ty=y;
     pet.classList.remove('jumping');
     if(!panel.hidden) anchor(panel);
     if(!bubble.hidden) anchor(bubble);
@@ -1046,7 +1070,7 @@ function setupLittleGuy(){
     cancelAnimationFrame(frame);
     frame=0;tx=x;ty=y;
     settle();
-    if(jump){jump.cancel();land()}
+    if(jump){cancelAnimationFrame(jump);land()}
   }
   function follow(e){
     if(mode!=='Follow'||jump||!panel.hidden||e.buttons||drag||modal()) return;
@@ -1063,21 +1087,39 @@ function setupLittleGuy(){
   function hop(){
     if(reduced.matches||mode==='Nap'||jump) return;
     stop();
-    const up=Math.min(86,Math.max(0,y-ceiling()+4));
-    const across=up<35?(x>innerWidth/2?-30:30):0;
-    const peak='translate('+across+'px,-'+up+'px)';
+    const start=x, direction=x>innerWidth/2?-1:1;
+    const stride=clamp(x+direction*130,innerWidth-74)-x;
+    const height=Math.min(68,Math.max(0,y-ceiling()-10));
+    pet.classList.toggle('west',direction<0);
     pet.classList.add('jumping');
-    jump=body.animate([
-      {transform:'none',offset:0},
-      {transform:'scale(1.12,.76)',offset:.16,easing:'ease-out'},
-      {transform:peak+' scale(.96,1.04)',offset:.49,easing:'ease-in'},
-      {transform:'scale(1.13,.78)',offset:.81,easing:'ease-out'},
-      {transform:'scale(.97,1.04)',offset:.92},
-      {transform:'none',offset:1}
-    ],800);
-    jump.onfinish=()=>{if(jump)land()};
+    const begin=performance.now();
+    function pounce(now){
+      const t=clamp((now-begin)/820,1), f=clamp((t-.16)/.65,1);
+      const lift=4*f*(1-f), arc=Math.sin(Math.PI*f), tilt=Math.sin(2*Math.PI*f);
+      const squash=.22*Math.max(0,1-Math.abs(t-.16)/.16)+.21*Math.max(0,1-Math.abs(t-.81)/.11);
+      x=start+stride*f;
+      pet.style.transform='translate3d('+x+'px,'+y+'px,0)';
+      body.style.transform='translateY('+(-height*lift)+'px) rotate('+(-24*direction*tilt)+'deg) scale('+(1+.19*lift)+','+(1-squash-.08*lift)+')';
+      paws.forEach((paw,i)=>{
+        const hind=i===0||i===2;
+        const reach=Math.sin(Math.PI*(hind?f**.78:Math.min(1,f*1.18)));
+        const angle=((hind?62:-68)+(i===0||i===3?9:-9))*reach;
+        paw.setAttribute('transform','rotate('+angle+' '+(hind?32:58)+' 49)');
+      });
+      $('cat-tail').setAttribute('transform','rotate('+(-48*arc)+' 29 43)');
+      $('cat-head').setAttribute('transform','translate('+3*arc+' '+4*arc+') rotate('+12*tilt+' 72 30)');
+      if(!bubble.hidden) anchor(bubble);
+      if(t<1) jump=requestAnimationFrame(pounce);
+      else land();
+    }
+    jump=requestAnimationFrame(pounce);
     if(!panel.hidden) anchor(panel);
     if(!bubble.hidden) anchor(bubble);
+  }
+  function voice(text){
+    if(/^(meow|mew|mrr|mra|prr|purr|chirrup|ekek|hsss|zzz)/i.test(text)) return text;
+    const sounds=['Mrrp! ','Meow! ','Prrr… ','Mew! '];
+    return sounds[Math.floor(Math.random()*sounds.length)]+text;
   }
   function say(text){
     clearTimeout(bubbleTimer);
@@ -1120,8 +1162,8 @@ function setupLittleGuy(){
     return replies[action];
   }
   const events={
-    'saved-text':['Meow!', 'Prrr…', 'Purrfect. Tucked away.','Saved! I’ll guard it.'],
-    'saved-sketch':['Chirrup!', 'Mraaow!', 'A masterpiece! I kept my paws off the paint.'],
+    'saved-text':['Purrfect. Tucked away.','Saved! I’ll guard it.'],
+    'saved-sketch':['A masterpiece! I kept my paws off the paint.'],
     'saved-image':['A picture for the gallery.'],
     'saved-list':['List saved. I volunteer for snack duty.'],
     'saved-audio':['All ears. Your recording is saved.'],
@@ -1135,6 +1177,8 @@ function setupLittleGuy(){
     'Change undone':['A quick paw and it’s back.'],
     checked:['One less thing to chase!','That deserves a purr.'],
     unchecked:['Back on the prowl.'],
+    notes:['Back to our notes.'],scroll:['So many things to chase!','Wait for my little paws!'],
+    tap:['What’s over there?','I saw that tap.','Another clue?'],
     pin:['Your favourites, all in one place.'],
     check:['What shall we tackle first?'],
     archive:['The quiet shelf. Shhh.'],
@@ -1147,10 +1191,10 @@ function setupLittleGuy(){
   littleReaction=key=>{
     if(!Object.hasOwn(events,key)||quiet||pet.hidden||mode==='Nap'||!panel.hidden||modal()||document.hidden) return;
     const now=Date.now();
-    if(now-previous<2200) return;
+    if((key==='scroll'||key==='tap') && (now-previous<3400||!bubble.hidden)) return;
     previous=now;
     const choices=events[key];
-    say(choices[Math.floor(Math.random()*choices.length)]);
+    say(voice(choices[Math.floor(Math.random()*choices.length)]));
     if(key==='checked'||key==='Note pinned') hop();
   };
   function reply(text){
@@ -1161,17 +1205,17 @@ function setupLittleGuy(){
     if(['sleep','go to sleep'].includes(q)) return command('Nap');
     if(['sit','stop','stay here'].includes(q)) return command('Stay');
     if(mode==='Nap') return 'Zzz… say “wake up” to get me moving.';
-    if(/^(me+o+w+|mew+|miaow+|say meow|speak)$/.test(q)) return 'Meow! Mrrrow?';
+    if(/^(me+o+w+|mew+|miaow+|say meow|speak)$/.test(q)) return 'Meow! What are we making?';
     if(/^(purr+|pet|pets|scritches|cuddle)$/.test(q)) return 'Prrrrrr… *slow blink*';
-    if(/^(chirp|chirrup|bird|birds|ekekek)$/.test(q)) return 'Ekekek! Chirrup!';
-    if(/^(hiss|hisss+)$/.test(q)) return 'Hssss…';
+    if(/^(chirp|chirrup|bird|birds|ekekek)$/.test(q)) return 'Ekekek! A bird on the sill!';
+    if(/^(hiss|hisss+)$/.test(q)) return 'Hssss… was that a vacuum?';
     if(q.startsWith('find ')||q.startsWith('search ')){
       closePanel();
       navigate('notes');
       $('query').value=text.slice(text.indexOf(' ')+1).trim();
       render();
       $('query').focus();
-      say($('notes').querySelector('.card')?'Here’s what I sniffed out.':'No tracks for that one.');
+      say(voice($('notes').querySelector('.card')?'Here’s what I sniffed out.':'No tracks for that one.'));
       return;
     }
     const routes={'show my pins':'pin','show pins':'pin','show notes':'notes','show archive':'archive','show tasks':'check','show checklists':'check'};
@@ -1184,6 +1228,8 @@ function setupLittleGuy(){
       return 'I count '+active.length+' active notes, '+active.filter(n=>n.pinned).length+' pinned, and '+left+' unchecked items.';
     }
     if(/^(hi|hey|hello|meow|mew|hiya)\b/.test(q)) return 'Mrrp! Want a sketch idea or help finding a note?';
+    if(/how are/.test(q)) return 'Mew! A little hungry. You?';
+    if(/food|treat/.test(q)) return 'Meow! Did you open a can?';
     if(/love|pet you|good (cat|kitty)|thank/.test(q)){hop();return 'Prrrrr. A chin scratch for me?'}
     if(/sad|tired|stress|overwhelm/.test(q)) return 'Let’s take a stretch. Then pick just one tiny thing to do.';
     if(/idea|draw|inspire/.test(q)){
@@ -1200,7 +1246,7 @@ function setupLittleGuy(){
     input.value='';
     message(text,true);
     const answer=reply(text);
-    if(answer&&!panel.hidden) message(answer);
+    if(answer&&!panel.hidden) message(voice(answer));
     if(!panel.hidden) input.focus();
   };
   function updateQuiet(){
@@ -1225,7 +1271,10 @@ function setupLittleGuy(){
     clearTimeout(restTimer);
     restTimer=setTimeout(settle,110);
   };
-  button.onlostpointercapture=()=>{drag=null;stop()};
+  button.onlostpointercapture=()=>{
+    drag=null;stop();
+    if(dragged&&!quiet) say('Mrrp! Nice view from here.');
+  };
   button.onclick=e=>{
     if(dragged&&e.detail){dragged=false;return}
     if(!panel.hidden) return closePanel();
@@ -1245,6 +1294,13 @@ function setupLittleGuy(){
   $('cat-close').onclick=()=>{closePanel();button.focus()};
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){closePanel();button.focus()}});
   document.addEventListener('pointerdown',e=>{if(!pet.contains(e.target)&&!panel.contains(e.target))closePanel()});
+  document.addEventListener('click',e=>{
+    if(e.target.closest('button,input,textarea,dialog,a,#cat-panel,#little-guy,.card')) return;
+    littleReaction('tap');
+  });
+  document.addEventListener('wheel',e=>{
+    if(!panel.contains(e.target)&&!e.ctrlKey) littleReaction('scroll');
+  },{passive:true});
   document.addEventListener('pointermove',follow,{passive:true});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
   document.addEventListener('focusin',e=>{

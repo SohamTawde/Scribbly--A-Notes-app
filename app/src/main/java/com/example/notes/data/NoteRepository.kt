@@ -12,6 +12,11 @@ import com.example.notes.data.local.NoteWithTags
 import com.example.notes.data.local.TagEntity
 import com.example.notes.data.local.TodoDao
 import com.example.notes.data.local.TodoEntity
+import com.example.notes.data.local.VaultFields
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.Flow
 
 interface NoteRepository {
@@ -44,11 +49,15 @@ class NoteRepositoryImpl(
     override fun getNotes(): Flow<List<NoteWithTags>> = noteDao.getNotesFlow()
     override fun getArchivedNotes(): Flow<List<NoteWithTags>> = noteDao.getArchivedNotesFlow()
     override fun getLockedNotes(): Flow<List<NoteWithTags>> = noteDao.getLockedNotesFlow()
+        .map { rows -> rows.map { it.copy(note = VaultFields.transform(it.note, false)) } }
+        .flowOn(Dispatchers.IO)
     override fun getTags(): Flow<List<TagEntity>> = noteDao.getTagsFlow()
-    override suspend fun getNoteById(id: Long): NoteWithTags? = noteDao.getNoteById(id)
+    override suspend fun getNoteById(id: Long): NoteWithTags? = withContext(Dispatchers.IO) {
+        noteDao.getNoteById(id)?.let { it.copy(note = VaultFields.transform(it.note, false)) }
+    }
 
     override suspend fun saveNote(note: NoteEntity, tagNames: List<String>): Long {
-        val noteId = noteDao.insertNote(note)
+        val noteId = withContext(Dispatchers.IO) { noteDao.insertNote(VaultFields.transform(note, true)) }
         noteDao.clearNoteTags(noteId)
         for (tagName in tagNames) {
             noteDao.insertNoteTagCrossRef(NoteTagCrossRef(noteId, tagName))

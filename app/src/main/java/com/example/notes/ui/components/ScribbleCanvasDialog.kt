@@ -3,7 +3,6 @@ package com.example.notes.ui.components
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Paint
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -22,8 +21,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.example.notes.ui.screens.paperDots
+import com.example.notes.ui.screens.swoosh
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
@@ -72,32 +80,62 @@ enum class CanvasTool { BRUSH, ERASER, PHOTO_MOVE }
 @Composable
 fun ScribbleCanvasDialog(
     onDismiss: () -> Unit,
-    onSave: (String) -> Unit,
+    onSave: (String, String?) -> Unit,
     initialScribblePath: String? = null
 ) {
     val context = LocalContext.current
     val isDark = isAppInDarkTheme()
-    val canvasBgColor = if (isDark) Color(0xFF1C1C1E) else Color.White
-    val studioBgColor = if (isDark) Color(0xFF141416) else MaterialTheme.colorScheme.background
-    val surfaceBarColor = if (isDark) Color(0xFF18181A) else MaterialTheme.colorScheme.surface
+    val canvasBgColor = MaterialTheme.colorScheme.background
+    val studioBgColor = canvasBgColor
+    val surfaceBarColor = if (isDark) Color(0xFF39294D) else canvasBgColor
     val contentTextColor = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface
     val iconActiveTint = if (isDark) Color(0xFFD1D1D6) else MaterialTheme.colorScheme.onSurfaceVariant
     val iconDisabledTint = if (isDark) Color(0xFF48484A) else MaterialTheme.colorScheme.outlineVariant
     val dividerColor = if (isDark) Color(0xFF2C2C2E) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
 
+    val undone = remember { mutableStateListOf<ScribbleLine>() }
+    val recent = remember { mutableStateListOf<Color>() }
+    var quickColors by remember { mutableStateOf(false) }
     val lines = remember { mutableStateListOf<ScribbleLine>() }
+    var starter by remember { mutableStateOf<SketchStarter?>(null) }
     val photos = remember { mutableStateListOf<CanvasPhoto>() }
     val currentPoints = remember { mutableStateListOf<Offset>() }
     val currentWidths = remember { mutableStateListOf<Float>() }
 
     var selectedColor by remember { mutableStateOf(if (isDark) Color.White else Color.Black) }
     var brushOpacity by remember { mutableFloatStateOf(1f) }
-    var selectedBrush by remember { mutableStateOf(BrushType.PEN) }
-    var strokeWidth by remember { mutableFloatStateOf(BrushType.PEN.defaultStrokeWidth) }
+    var selectedBrush by remember { mutableStateOf(BrushType.PENCIL) }
+    var strokeWidth by remember { mutableFloatStateOf(6f) }
     var currentTool by remember { mutableStateOf(CanvasTool.BRUSH) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var sampling by remember { mutableStateOf(false) }
     var showColorPicker by remember { mutableStateOf(false) }
     var showBrushPanel by remember { mutableStateOf(false) }
+    val settings = remember { mutableMapOf<BrushType, Pair<Float, Float>>() }
+    var eraserWidth by remember { mutableFloatStateOf(24f) }
+    fun switchTo(next: BrushType?) {
+        if (currentTool == CanvasTool.ERASER) eraserWidth = strokeWidth
+        else settings[selectedBrush] = strokeWidth to brushOpacity
+        currentPoints.clear()
+        currentWidths.clear()
+        sampling = false
+        quickColors = false
+        showColorPicker = false
+        if (next == null) {
+            currentTool = CanvasTool.ERASER
+            strokeWidth = eraserWidth
+            brushOpacity = 1f
+            showBrushPanel = false
+        } else {
+            val saved = settings[next]
+            selectedBrush = next
+            currentTool = CanvasTool.BRUSH
+            strokeWidth = saved?.first ?: next.defaultStrokeWidth
+            brushOpacity = saved?.second ?: next.defaultOpacity
+            showBrushPanel = true
+        }
+    }
     var showPhotoSheet by remember { mutableStateOf(false) }
     var draggingPhotoIndex by remember { mutableIntStateOf(-1) }
     var dragStartOffset by remember { mutableStateOf(Offset.Zero) }
@@ -162,14 +200,39 @@ fun ScribbleCanvasDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 8.dp)
+                    .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp)
                     .padding(bottom = 32.dp)
             ) {
                 Text(
-                    "Add Photo",
+                    "Add to canvas",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     modifier = Modifier.padding(bottom = 20.dp)
                 )
+                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SketchStarter.entries.forEach { choice ->
+                        val art = remember(choice) { choice.render().asImageBitmap() }
+                        Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(15.dp),
+                            color = paperCardColor(if (choice == SketchStarter.CAT) 2L else 3L,isDark),
+                            onClick = {
+                                val width = canvasSize.width.toFloat()
+                                val height = canvasSize.height.toFloat()
+                                val ratio = art.width.toFloat()/art.height
+                                val w = minOf(width * (if (choice == SketchStarter.CAT) .68f else 1f),height*ratio)
+                                if (w > 0) {
+                                    starter = choice
+                                    photos.add(CanvasPhoto(art,Offset((width-w)/2,(height-w/ratio)/2),Size(w,w/ratio),false))
+                                    showPhotoSheet = false
+                                }
+                            }) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                androidx.compose.foundation.Image(art,null,Modifier.fillMaxWidth().height(89.dp),
+                                    contentScale = if (choice == SketchStarter.CAT) androidx.compose.ui.layout.ContentScale.Fit
+                                        else androidx.compose.ui.layout.ContentScale.Crop)
+                                Text(choice.title,Modifier.padding(6.dp),fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
                 // Stagger animation for sheet items
                 val items = listOf(
                     Triple(Icons.Default.PhotoCamera, "Take Photo", {
@@ -223,10 +286,62 @@ fun ScribbleCanvasDialog(
         }
     }
 
+    val artworkDensity = androidx.compose.ui.platform.LocalDensity.current
+    fun DrawScope.renderArtwork() {
+        photos.firstOrNull { it.isBackground }?.let { photo ->
+            drawIntoCanvas { c ->
+                c.drawImageRect(photo.bitmap,
+                    dstOffset = androidx.compose.ui.unit.IntOffset.Zero,
+                    dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
+                    paint = androidx.compose.ui.graphics.Paint())
+            }
+        }
+        photos.filter { !it.isBackground }.forEach { photo ->
+            drawIntoCanvas { c ->
+                c.drawImageRect(photo.bitmap,
+                    dstOffset = androidx.compose.ui.unit.IntOffset(photo.offset.x.toInt(), photo.offset.y.toInt()),
+                    dstSize = androidx.compose.ui.unit.IntSize(photo.size.width.toInt(), photo.size.height.toInt()),
+                    paint = androidx.compose.ui.graphics.Paint())
+            }
+        }
+        lines.forEach { drawBrushStroke(it) }
+    }
+
+    fun rememberColor(color: Color) {
+        selectedColor = color
+        recent.remove(color)
+        recent.add(0,color)
+        if (recent.size > 6) recent.removeAt(6)
+    }
+
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            when {
+                sampling -> sampling = false
+                showColorPicker -> { rememberColor(selectedColor); showColorPicker = false }
+                showBrushPanel -> showBrushPanel = false
+                quickColors -> quickColors = false
+                else -> onDismiss()
+            }
+        },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        val canvasView = androidx.compose.ui.platform.LocalView.current
+        SideEffect {
+            (canvasView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { window ->
+                @Suppress("DEPRECATION")
+                window.statusBarColor = surfaceBarColor.toArgb()
+                androidx.core.view.WindowCompat.getInsetsController(window,canvasView).isAppearanceLightStatusBars = !isDark
+            }
+        }
+        if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false },
+            title = { Text("Clear strokes?") },
+            confirmButton = { TextButton(onClick = {
+                undone.addAll(lines.reversed())
+                lines.clear()
+                confirmClear = false
+            }) { Text("Clear") } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } })
         Surface(modifier = Modifier.fillMaxSize(), color = studioBgColor) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -240,29 +355,38 @@ fun ScribbleCanvasDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .statusBarsPadding()
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                .padding(horizontal = 4.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(onClick = onDismiss) {
-                                Icon(Icons.Default.ArrowBack, "Close", tint = contentTextColor)
+                            IconButton(modifier = Modifier.width(if (photos.any { !it.isBackground }) 38.dp else 41.dp), onClick = onDismiss) {
+                                Icon(Icons.Default.ChevronLeft, "Close", tint = contentTextColor)
                             }
 
+                            Box(Modifier.weight(1f)) {
                             Text(
-                                "Canvas",
+                                "Canvas", maxLines = 1,
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 20.sp
+                                    fontSize = if (photos.any { !it.isBackground }) 16.sp else 20.sp
                                 ),
                                 color = contentTextColor,
-                                modifier = Modifier.padding(start = 4.dp)
+                                modifier = Modifier.swoosh().padding(bottom = 5.dp)
                             )
+                            }
 
-                            Spacer(Modifier.weight(1f))
+                            Spacer(Modifier.width(2.dp))
 
                             // Move photos (shown when floating photos exist)
                             if (photos.any { !it.isBackground }) {
-                                IconButton(onClick = {
-                                    currentTool = if (currentTool == CanvasTool.PHOTO_MOVE) CanvasTool.BRUSH else CanvasTool.PHOTO_MOVE
+                                IconButton(modifier = Modifier.width(if (photos.any { !it.isBackground }) 38.dp else 41.dp), onClick = {
+                                    if (currentTool == CanvasTool.PHOTO_MOVE) {
+                                        switchTo(selectedBrush)
+                                    } else {
+                                        if (currentTool == CanvasTool.ERASER) switchTo(selectedBrush)
+                                        showBrushPanel = false
+                                        quickColors = false
+                                        currentTool = CanvasTool.PHOTO_MOVE
+                                    }
                                 }) {
                                     Icon(
                                         Icons.Default.OpenWith, "Move photo",
@@ -273,48 +397,27 @@ fun ScribbleCanvasDialog(
                             }
 
                             // Add photo button
-                            IconButton(onClick = { showPhotoSheet = true }) {
-                                Icon(Icons.Default.AddPhotoAlternate, "Photo", tint = iconActiveTint)
+                            IconButton(modifier = Modifier.width(if (photos.any { !it.isBackground }) 38.dp else 41.dp), onClick = { showPhotoSheet = true }) {
+                                Icon(Icons.Default.Image, "Photo", tint = iconActiveTint)
                             }
 
-                            // Clear canvas button
-                            IconButton(
-                                onClick = {
-                                    lines.clear()
-                                },
-                                enabled = lines.isNotEmpty()
-                            ) {
-                                Icon(
-                                    Icons.Default.Refresh, "Clear",
-                                    tint = if (lines.isNotEmpty()) iconActiveTint
-                                    else iconDisabledTint
-                                )
+                            IconButton(modifier = Modifier.width(if (photos.any { !it.isBackground }) 38.dp else 41.dp), onClick = { undone.add(lines.removeAt(lines.lastIndex)) }, enabled = lines.isNotEmpty()) {
+                                Icon(Icons.Default.Undo, "Undo")
                             }
-
-                            // Undo button
-                            IconButton(
-                                onClick = { if (lines.isNotEmpty()) lines.removeAt(lines.size - 1) },
-                                enabled = lines.isNotEmpty()
-                            ) {
-                                Icon(
-                                    Icons.Default.Undo, "Undo",
-                                    tint = if (lines.isNotEmpty()) iconActiveTint
-                                    else iconDisabledTint
-                                )
+                            IconButton(modifier = Modifier.width(if (photos.any { !it.isBackground }) 38.dp else 41.dp), onClick = { lines.add(undone.removeAt(undone.lastIndex)) }, enabled = undone.isNotEmpty()) {
+                                Icon(Icons.Default.Redo, "Redo")
                             }
-
                             Spacer(Modifier.width(4.dp))
 
                             // Save checkmark
-                            IconButton(
+                            IconButton(modifier = Modifier.width(if (photos.any { !it.isBackground }) 38.dp else 41.dp),
                                 onClick = {
-                                    val path = saveCanvasToBitmap(
-                                        context, lines, photos,
-                                        canvasSize.width.coerceAtLeast(1080),
-                                        canvasSize.height.coerceAtLeast(1440),
-                                        backgroundColor = canvasBgColor.toArgb()
-                                    )
-                                    if (path != null) onSave(path)
+                                    val path = saveCanvasToBitmap(context, canvasSize, artworkDensity) {
+                                        drawRect(canvasBgColor)
+                                        renderArtwork()
+                                    }
+                                    if (path != null) onSave(path,starter?.title)
+                                    else android.widget.Toast.makeText(context, "Could not save drawing", android.widget.Toast.LENGTH_SHORT).show()
                                 },
                                 enabled = lines.isNotEmpty() || photos.isNotEmpty()
                             ) {
@@ -323,8 +426,7 @@ fun ScribbleCanvasDialog(
                                         .size(36.dp)
                                         .clip(CircleShape)
                                         .background(
-                                            if (lines.isNotEmpty() || photos.isNotEmpty()) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                                            Color(0xFF8042FF)
                                         ),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -341,17 +443,26 @@ fun ScribbleCanvasDialog(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .background(canvasBgColor)
+                            .background(canvasBgColor).paperDots(contentTextColor)
                             .onSizeChanged { canvasSize = it }
                     ) {
                         Canvas(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .pointerInput(currentTool, selectedBrush) {
+                                .pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                        showBrushPanel = false
+                                        quickColors = false
+                                    }
+                                }
+                                .pointerInput(currentTool, selectedBrush, selectedColor, strokeWidth, brushOpacity) {
                                     when (currentTool) {
                                         CanvasTool.BRUSH, CanvasTool.ERASER -> {
                                             detectDragGestures(
                                                 onDragStart = { offset ->
+                                                    showBrushPanel = false
+                                                    quickColors = false
                                                     currentPoints.clear()
                                                     currentWidths.clear()
                                                     currentPoints.add(offset)
@@ -359,8 +470,13 @@ fun ScribbleCanvasDialog(
                                                     lastPointerPos = offset
                                                     smoothedWidth = strokeWidth
                                                 },
+                                                onDragCancel = {
+                                                    currentPoints.clear()
+                                                    currentWidths.clear()
+                                                },
                                                 onDragEnd = {
                                                     if (currentPoints.isNotEmpty()) {
+                                                        undone.clear()
                                                         lines.add(ScribbleLine(
                                                             points = currentPoints.toList(),
                                                             widths = currentWidths.toList(),
@@ -381,7 +497,7 @@ fun ScribbleCanvasDialog(
                                                         (curr.y - lastPointerPos.y) * (curr.y - lastPointerPos.y)
                                                     )
                                                     val targetWidth = when {
-                                                        currentTool == CanvasTool.ERASER -> strokeWidth * 3f
+                                                        currentTool == CanvasTool.ERASER -> strokeWidth
                                                         selectedBrush == BrushType.CALLIGRAPHY -> {
                                                             val dx = kotlin.math.abs(curr.x - lastPointerPos.x)
                                                             val dy = kotlin.math.abs(curr.y - lastPointerPos.y)
@@ -415,8 +531,8 @@ fun ScribbleCanvasDialog(
                                                         val delta = change.position - dragStartOffset
                                                         photos[draggingPhotoIndex] = photos[draggingPhotoIndex].copy(
                                                             offset = Offset(
-                                                                (photoStartOffset.x + delta.x).coerceIn(0f, canvasSize.width - photos[draggingPhotoIndex].size.width),
-                                                                (photoStartOffset.y + delta.y).coerceIn(0f, canvasSize.height - photos[draggingPhotoIndex].size.height)
+                                                                (photoStartOffset.x + delta.x).coerceIn(0f, (canvasSize.width - photos[draggingPhotoIndex].size.width).coerceAtLeast(0f)),
+                                                                (photoStartOffset.y + delta.y).coerceIn(0f, (canvasSize.height - photos[draggingPhotoIndex].size.height).coerceAtLeast(0f))
                                                             )
                                                         )
                                                     }
@@ -426,23 +542,7 @@ fun ScribbleCanvasDialog(
                                     }
                                 }
                         ) {
-                            photos.firstOrNull { it.isBackground }?.let { photo ->
-                                drawIntoCanvas { c ->
-                                    c.drawImageRect(photo.bitmap,
-                                        dstOffset = androidx.compose.ui.unit.IntOffset.Zero,
-                                        dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
-                                        paint = androidx.compose.ui.graphics.Paint())
-                                }
-                            }
-                            photos.filter { !it.isBackground }.forEach { photo ->
-                                drawIntoCanvas { c ->
-                                    c.drawImageRect(photo.bitmap,
-                                        dstOffset = androidx.compose.ui.unit.IntOffset(photo.offset.x.toInt(), photo.offset.y.toInt()),
-                                        dstSize = androidx.compose.ui.unit.IntSize(photo.size.width.toInt(), photo.size.height.toInt()),
-                                        paint = androidx.compose.ui.graphics.Paint())
-                                }
-                            }
-                            lines.forEach { drawBrushStroke(it) }
+                            renderArtwork()
                             if (currentPoints.isNotEmpty()) {
                                 drawBrushStroke(ScribbleLine(
                                     points = currentPoints.toList(),
@@ -455,61 +555,70 @@ fun ScribbleCanvasDialog(
                             }
                         }
 
+                        if (sampling) {
+                            Box(Modifier.fillMaxSize().pointerInput(Unit) {
+                                detectTapGestures { point ->
+                                    val image = ImageBitmap(1,1)
+                                    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+                                        this, androidx.compose.ui.unit.LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(image),
+                                        Size(size.width.toFloat(),size.height.toFloat())
+                                    ) {
+                                        drawRect(canvasBgColor)
+                                        translate(-point.x, -point.y) { renderArtwork() }
+                                    }
+                                    rememberColor(image.toPixelMap()[0,0])
+                                    sampling = false
+                                    showColorPicker = true
+                                }
+                            }) {
+                                Text("Tap the drawing to pick a color", Modifier.align(Alignment.TopCenter)
+                                    .padding(12.dp).background(surfaceBarColor,CircleShape).padding(10.dp))
+                            }
+                        }
                         if (currentTool == CanvasTool.PHOTO_MOVE) {
                             photos.filter { !it.isBackground }.forEach { photo ->
                                 Box(modifier = Modifier
-                                    .offset(photo.offset.x.dp, photo.offset.y.dp)
-                                    .size(photo.size.width.dp, photo.size.height.dp)
+                                    .offset { androidx.compose.ui.unit.IntOffset(photo.offset.x.toInt(), photo.offset.y.toInt()) }
+                                    .size(with(artworkDensity) { photo.size.width.toDp() }, with(artworkDensity) { photo.size.height.toDp() })
                                     .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f), RoundedCornerShape(4.dp)))
                             }
                         }
                     }
 
-                    // ── Subtle Stroke Size Slider Bar ────────────────────────
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(if (isDark) Color(0xFF1E1E20) else MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .padding(horizontal = 20.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().shadow(4.dp,RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                            .background(surfaceBarColor).padding(horizontal = 20.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            "Size",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = iconActiveTint
-                        )
-                        Spacer(Modifier.width(10.dp))
+                        ToolSample(selectedBrush, selectedColor, strokeWidth, brushOpacity, currentTool == CanvasTool.ERASER, Modifier.size(50.dp, 46.dp).clickable(onClickLabel = "Brush size and opacity") {
+                            quickColors = false
+                            showColorPicker = false
+                            showBrushPanel = !showBrushPanel
+                        })
+                        Spacer(Modifier.width(14.dp))
                         Slider(
                             value = strokeWidth,
                             onValueChange = { strokeWidth = it },
                             valueRange = 2f..48f,
                             modifier = Modifier.weight(1f),
-                            colors = SliderDefaults.colors(
-                                thumbColor = if (isDark) Color.White else MaterialTheme.colorScheme.primary,
-                                activeTrackColor = selectedColor.copy(alpha = 0.8f),
-                                inactiveTrackColor = if (isDark) Color(0xFF38383B) else MaterialTheme.colorScheme.outlineVariant
-                            )
+                            thumb = { Box(Modifier.size(17.dp).shadow(3.dp, CircleShape).background(Color.White, CircleShape)
+                                .border(1.dp, Color(0xFFB495FA), CircleShape)) },
+                            track = {
+                                Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(Color(0x447450A0))) {
+                                    Box(Modifier.fillMaxWidth(((strokeWidth-2)/46).coerceIn(0f,1f)).fillMaxHeight().background(Color(0xFF8247FF)))
+                                }
+                            }
                         )
                         Spacer(Modifier.width(10.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(strokeWidth.coerceIn(4f, 32f).dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (currentTool == CanvasTool.ERASER) canvasBgColor
-                                    else selectedColor.copy(alpha = brushOpacity)
-                                )
-                                .border(1.dp, if (isDark) Color.White.copy(alpha = 0.5f) else Color.Black.copy(alpha = 0.25f), CircleShape)
-                        )
+                        Text(strokeWidth.toInt().toString() + " px", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     }
 
-                    // Divider before pen dock
-                    HorizontalDivider(color = dividerColor, thickness = 0.5.dp)
 
-                    // ── Realistic Stationery Pen Dock (Matches Image 1) ─────
+
+                    // Stationery dock
                     Surface(
                         color = surfaceBarColor,
-                        tonalElevation = 10.dp,
+                        tonalElevation = 0.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
@@ -519,130 +628,140 @@ fun ScribbleCanvasDialog(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(105.dp)
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                .height(120.dp).clipToBounds()
+                                .padding(horizontal = 7.dp)
                         ) {
-                            // 1. Close button [✕] (Image 1)
-                            CircleIconButton(
-                                icon = Icons.Default.Close,
-                                contentDescription = "Close canvas",
-                                onClick = onDismiss,
-                                containerColor = if (isDark) Color(0xFF2E2E32) else MaterialTheme.colorScheme.surfaceVariant,
-                                tint = contentTextColor,
-                                size = 40.dp,
-                                modifier = Modifier.padding(bottom = 14.dp)
-                            )
-
                             // 2. Rainbow Color Swatch Circle (Image 1)
                             RainbowColorSwatch(
                                 selectedColor = selectedColor,
                                 opacity = brushOpacity,
-                                onClick = { showColorPicker = !showColorPicker },
-                                modifier = Modifier.padding(bottom = 14.dp)
-                            )
-
-                            // 3. Ballpoint Pen (PEN)
-                            RealisticPenItem(
-                                pen = PenInstrument.BALLPOINT,
-                                isSelected = (currentTool == CanvasTool.BRUSH && selectedBrush == BrushType.PEN),
-                                tipColor = selectedColor,
                                 onClick = {
-                                    selectedBrush = BrushType.PEN
-                                    strokeWidth = BrushType.PEN.defaultStrokeWidth
-                                    brushOpacity = BrushType.PEN.defaultOpacity
-                                    currentTool = CanvasTool.BRUSH
-                                }
+                                    showBrushPanel = false
+                                    if (showColorPicker) { showColorPicker = false; rememberColor(selectedColor) }
+                                    else if (quickColors) {
+                                        quickColors = false
+                                        showColorPicker = true
+                                    } else quickColors = true
+                                },
+                                modifier = Modifier.padding(bottom = 26.dp, end = 5.dp)
                             )
 
-                            // 4. Fountain Pen (CALLIGRAPHY)
-                            RealisticPenItem(
-                                pen = PenInstrument.FOUNTAIN,
-                                isSelected = (currentTool == CanvasTool.BRUSH && selectedBrush == BrushType.CALLIGRAPHY),
-                                tipColor = selectedColor,
-                                onClick = {
-                                    selectedBrush = BrushType.CALLIGRAPHY
-                                    strokeWidth = BrushType.CALLIGRAPHY.defaultStrokeWidth
-                                    brushOpacity = BrushType.CALLIGRAPHY.defaultOpacity
-                                    currentTool = CanvasTool.BRUSH
+                            listOf(
+                                PenInstrument.FOUNTAIN to BrushType.CALLIGRAPHY,
+                                PenInstrument.BALLPOINT to BrushType.PEN,
+                                PenInstrument.PENCIL to BrushType.PENCIL,
+                                PenInstrument.HIGHLIGHTER to BrushType.MARKER,
+                                PenInstrument.PAINT to BrushType.WATERCOLOR
+                            ).forEach { (instrument, brush) ->
+                                val active = currentTool == CanvasTool.BRUSH && selectedBrush == brush
+                                Stationery(instrument, active, isDark) {
+                                    switchTo(brush)
                                 }
-                            )
-
-                            // 5. Wooden Pencil (PENCIL)
-                            RealisticPenItem(
-                                pen = PenInstrument.PENCIL,
-                                isSelected = (currentTool == CanvasTool.BRUSH && selectedBrush == BrushType.PENCIL),
-                                tipColor = selectedColor,
-                                onClick = {
-                                    selectedBrush = BrushType.PENCIL
-                                    strokeWidth = BrushType.PENCIL.defaultStrokeWidth
-                                    brushOpacity = BrushType.PENCIL.defaultOpacity
-                                    currentTool = CanvasTool.BRUSH
-                                }
-                            )
-
-                            // 6. Highlighter Marker (MARKER)
-                            RealisticPenItem(
-                                pen = PenInstrument.HIGHLIGHTER,
-                                isSelected = (currentTool == CanvasTool.BRUSH && selectedBrush == BrushType.MARKER),
-                                tipColor = selectedColor,
-                                onClick = {
-                                    selectedBrush = BrushType.MARKER
-                                    strokeWidth = BrushType.MARKER.defaultStrokeWidth
-                                    brushOpacity = BrushType.MARKER.defaultOpacity
-                                    currentTool = CanvasTool.BRUSH
-                                }
-                            )
-
+                            }
                             // 7. Eraser Tool (ERASER)
-                            RealisticPenItem(
+                            Stationery(
                                 pen = PenInstrument.ERASER,
-                                isSelected = (currentTool == CanvasTool.ERASER),
-                                tipColor = if (isDark) Color(0xFF3A3A3C) else Color.White,
-                                onClick = {
-                                    currentTool = CanvasTool.ERASER
-                                    strokeWidth = 24f
+                                active = (currentTool == CanvasTool.ERASER),
+                                dark = isDark,
+                                click = {
+                                    if (currentTool == CanvasTool.ERASER && lines.isNotEmpty()) {
+                                        confirmClear = true
+                                    } else {
+                                        switchTo(null)
+                                    }
                                 }
                             )
                         }
                     }
                 }
 
+                AnimatedVisibility(
+                    visible = quickColors || showBrushPanel,
+                    enter = fadeIn() + slideInVertically { it / 6 },
+                    exit = androidx.compose.animation.ExitTransition.None, modifier = Modifier.align(Alignment.BottomCenter)
+                ) {
+                    val dismiss = { quickColors = false; showBrushPanel = false }
+                    val anchor = when {
+                        !showBrushPanel -> .105f
+                        currentTool == CanvasTool.ERASER -> .91f
+                        selectedBrush == BrushType.CALLIGRAPHY -> .24f
+                        selectedBrush == BrushType.PEN -> .375f
+                        selectedBrush == BrushType.PENCIL -> .51f
+                        selectedBrush == BrushType.MARKER -> .645f
+                        else -> .775f
+                    }
+                    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
+                        val panelWidth = minOf(if (showBrushPanel) 235.dp else 262.dp, maxWidth - 22.dp)
+                        val animatedAnchor by androidx.compose.animation.core.animateFloatAsState(anchor,
+                            animationSpec = tween(135), label = "tool popup position")
+                        val tip = maxWidth * animatedAnchor
+                        val left = (tip - panelWidth / 2).coerceIn(11.dp, maxWidth - panelWidth - 11.dp)
+
+                        Surface(modifier = Modifier.offset(x = left)
+                            .navigationBarsPadding().padding(bottom = 181.dp)
+                            .width(panelWidth),
+                            color = surfaceBarColor, shape = RoundedCornerShape(23.dp), shadowElevation = 9.dp, onClick = {}) {
+                            if (showBrushPanel) {
+                                Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                                    ToolSample(selectedBrush,selectedColor,strokeWidth,brushOpacity,currentTool == CanvasTool.ERASER)
+                                    key(selectedBrush,currentTool) {
+                                        BrushControl("Size", strokeWidth, 2f..48f, strokeWidth.toInt().toString()+" px") { strokeWidth = it }
+                                        BrushControl("Opacity", brushOpacity, .05f..1f, (brushOpacity*100).toInt().toString()+"%") { brushOpacity = it }
+                                    }
+                                }
+                            } else {
+                                Box(Modifier.padding(11.dp)) {
+                                    ColorDots((listOf(selectedColor) + recent + DefaultSwatches.drop(1) + DefaultSwatches).distinct(), selectedColor) {
+                                        if (it == selectedColor) showColorPicker = true else rememberColor(it)
+                                        dismiss()
+                                    }
+                                }
+                            }
+                        }
+                        Canvas(Modifier.offset(x = tip - 11.dp).navigationBarsPadding().padding(bottom = 170.dp).size(22.dp,12.dp)) {
+                            drawPath(Path().apply {
+                                moveTo(0f,0f)
+                                lineTo(size.width,0f)
+                                lineTo(size.width/2,size.height)
+                                close()
+                            },surfaceBarColor)
+                        }
+                    }
+                }
                 // ── Color Picker Card Overlay (Floating above pen dock, Image 5) ──
                 AnimatedVisibility(
                     visible = showColorPicker,
                     enter = fadeIn(tween(200)) + slideInVertically(tween(250)) { it / 2 },
-                    exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 2 },
+                    exit = androidx.compose.animation.ExitTransition.None,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .navigationBarsPadding().padding(bottom = 106.dp)
                             .clickable(
                                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                                 indication = null,
-                                onClick = { showColorPicker = false }
+                                onClick = { rememberColor(selectedColor); showColorPicker = false }
                             ),
                         contentAlignment = Alignment.BottomCenter
                     ) {
                         Box(
                             modifier = Modifier
-                                .padding(bottom = 115.dp)
+                                .imePadding()
                                 .clickable(
                                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                                     indication = null,
                                     onClick = {}
                                 )
                         ) {
-                            RingColorPickerCard(
-                                initialColor = selectedColor,
-                                initialOpacity = brushOpacity,
-                                onColorSelected = { color, opacity ->
-                                    selectedColor = color
-                                    brushOpacity = opacity
-                                    showColorPicker = false
-                                },
-                                onDismiss = { showColorPicker = false }
-                            )
+                            RingColorPickerCard(selectedColor, recent, { selectedColor = it }, {
+                                rememberColor(selectedColor)
+                                showColorPicker = false
+                            }, {
+                                showColorPicker = false
+                                sampling = true
+                            })
                         }
                     }
                 }
@@ -658,260 +777,8 @@ enum class PenInstrument {
     FOUNTAIN,
     PENCIL,
     HIGHLIGHTER,
+    PAINT,
     ERASER
-}
-
-@Composable
-private fun RealisticPenItem(
-    pen: PenInstrument,
-    isSelected: Boolean,
-    tipColor: Color,
-    onClick: () -> Unit
-) {
-    val offsetY by animateDpAsState(
-        targetValue = if (isSelected) (-8).dp else 0.dp,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow),
-        label = "pen_offset"
-    )
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .offset(y = offsetY)
-            .clickable(
-                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                indication = null,
-                onClick = onClick
-            )
-    ) {
-        Canvas(
-            modifier = Modifier
-                .width(when (pen) {
-                    PenInstrument.HIGHLIGHTER -> 34.dp
-                    PenInstrument.BALLPOINT, PenInstrument.FOUNTAIN -> 26.dp
-                    PenInstrument.PENCIL -> 22.dp
-                    PenInstrument.ERASER -> 24.dp
-                })
-                .height(86.dp)
-        ) {
-            val w = size.width
-            val h = size.height
-
-            when (pen) {
-                PenInstrument.BALLPOINT -> {
-                    // Needle ballpoint pen (matches Image 1 Pen 1)
-                    val barrelTop = h * 0.32f
-                    drawRoundRect(
-                        brush = Brush.horizontalGradient(
-                            listOf(Color(0xFF32363C), Color(0xFF454A53), Color(0xFF26282D))
-                        ),
-                        topLeft = Offset(0f, barrelTop),
-                        size = Size(w, h - barrelTop),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
-                    )
-                    // White vertical slit button on barrel
-                    val slitW = 3.5.dp.toPx()
-                    val slitH = 18.dp.toPx()
-                    drawRoundRect(
-                        color = Color.White,
-                        topLeft = Offset((w - slitW) / 2f, barrelTop + 14.dp.toPx()),
-                        size = Size(slitW, slitH),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx(), 2.dp.toPx())
-                    )
-                    // Silver metallic tapered cone
-                    val conePath = Path().apply {
-                        moveTo(w * 0.12f, barrelTop)
-                        lineTo(w * 0.36f, h * 0.12f)
-                        lineTo(w * 0.64f, h * 0.12f)
-                        lineTo(w * 0.88f, barrelTop)
-                        close()
-                    }
-                    drawPath(
-                        conePath,
-                        brush = Brush.horizontalGradient(
-                            listOf(Color(0xFFB0BEC5), Color(0xFFECEFF1), Color(0xFF78909C))
-                        )
-                    )
-                    // Fine needle ballpoint tip
-                    val tipW = 2.5.dp.toPx()
-                    drawRoundRect(
-                        color = Color(0xFF263238),
-                        topLeft = Offset((w - tipW) / 2f, 2.dp.toPx()),
-                        size = Size(tipW, h * 0.12f - 2.dp.toPx()),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx(), 1.dp.toPx())
-                    )
-                    // Ball point shiny reflection
-                    drawCircle(
-                        color = Color.White,
-                        radius = 1.2.dp.toPx(),
-                        center = Offset(w / 2f, 2.dp.toPx())
-                    )
-                }
-
-                PenInstrument.FOUNTAIN -> {
-                    // Fountain pen with split metallic nib (matches Image 1 Pen 2)
-                    val barrelTop = h * 0.36f
-                    drawRoundRect(
-                        brush = Brush.horizontalGradient(
-                            listOf(Color(0xFF2C2F34), Color(0xFF3F444C), Color(0xFF232529))
-                        ),
-                        topLeft = Offset(0f, barrelTop),
-                        size = Size(w, h - barrelTop),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
-                    )
-                    // White vertical accent slit
-                    val slitW = 3.5.dp.toPx()
-                    val slitH = 16.dp.toPx()
-                    drawRoundRect(
-                        color = Color.White,
-                        topLeft = Offset((w - slitW) / 2f, barrelTop + 14.dp.toPx()),
-                        size = Size(slitW, slitH),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx(), 2.dp.toPx())
-                    )
-                    // Silver collar ring
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            listOf(Color(0xFF90A4AE), Color(0xFFECEFF1), Color(0xFF78909C))
-                        ),
-                        topLeft = Offset(w * 0.08f, barrelTop - 4.dp.toPx()),
-                        size = Size(w * 0.84f, 4.dp.toPx())
-                    )
-                    // Metallic triangular fountain nib with curved shoulders
-                    val nibPath = Path().apply {
-                        moveTo(w * 0.16f, barrelTop - 4.dp.toPx())
-                        cubicTo(w * 0.12f, h * 0.22f, w * 0.34f, h * 0.10f, w * 0.5f, 3.dp.toPx())
-                        cubicTo(w * 0.66f, h * 0.10f, w * 0.88f, h * 0.22f, w * 0.84f, barrelTop - 4.dp.toPx())
-                        close()
-                    }
-                    drawPath(
-                        nibPath,
-                        brush = Brush.horizontalGradient(
-                            listOf(Color(0xFFB0BEC5), Color(0xFFFFFFFF), Color(0xFF78909C))
-                        )
-                    )
-                    // Nib center slit line
-                    drawLine(
-                        color = Color(0xFF37474F),
-                        start = Offset(w / 2f, h * 0.19f),
-                        end = Offset(w / 2f, 3.dp.toPx()),
-                        strokeWidth = 1.dp.toPx()
-                    )
-                    // Breather hole
-                    drawCircle(
-                        color = Color(0xFF37474F),
-                        radius = 1.5.dp.toPx(),
-                        center = Offset(w / 2f, h * 0.19f)
-                    )
-                }
-
-                PenInstrument.PENCIL -> {
-                    // Wooden pencil (matches Image 1 Pen 3)
-                    val barrelTop = h * 0.38f
-                    drawRoundRect(
-                        brush = Brush.horizontalGradient(
-                            listOf(Color(0xFF26292E), Color(0xFF383C42), Color(0xFF212327))
-                        ),
-                        topLeft = Offset(0f, barrelTop),
-                        size = Size(w, h - barrelTop),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx(), 4.dp.toPx())
-                    )
-                    // Natural wood sharpened cone collar
-                    val woodPath = Path().apply {
-                        moveTo(0f, barrelTop)
-                        lineTo(w * 0.34f, h * 0.14f)
-                        lineTo(w * 0.66f, h * 0.14f)
-                        lineTo(w, barrelTop)
-                        close()
-                    }
-                    drawPath(
-                        woodPath,
-                        brush = Brush.horizontalGradient(
-                            listOf(Color(0xFFD4B595), Color(0xFFE8CFB5), Color(0xFFC7A583))
-                        )
-                    )
-                    // White/Graphite lead tip cone
-                    val leadPath = Path().apply {
-                        moveTo(w * 0.34f, h * 0.14f)
-                        lineTo(w * 0.5f, 2.dp.toPx())
-                        lineTo(w * 0.66f, h * 0.14f)
-                        close()
-                    }
-                    drawPath(leadPath, Color(0xFFF0F0F2))
-                }
-
-                PenInstrument.HIGHLIGHTER -> {
-                    // Chunky chisel tip marker (matches Image 1 Pen 4)
-                    val barrelTop = h * 0.32f
-                    drawRoundRect(
-                        brush = Brush.horizontalGradient(
-                            listOf(Color(0xFF32353B), Color(0xFF454952), Color(0xFF26282D))
-                        ),
-                        topLeft = Offset(0f, barrelTop),
-                        size = Size(w, h - barrelTop),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
-                    )
-                    // Stepped neck
-                    val neckW = w * 0.62f
-                    val neckTop = h * 0.22f
-                    drawRoundRect(
-                        color = Color(0xFF26282D),
-                        topLeft = Offset((w - neckW) / 2f, neckTop),
-                        size = Size(neckW, barrelTop - neckTop),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx(), 3.dp.toPx())
-                    )
-                    // Slanted chisel felt tip (bright yellow)
-                    val tipPath = Path().apply {
-                        moveTo(w * 0.22f, neckTop)
-                        lineTo(w * 0.24f, h * 0.10f)
-                        lineTo(w * 0.76f, 3.dp.toPx())
-                        lineTo(w * 0.78f, neckTop)
-                        close()
-                    }
-                    drawPath(
-                        tipPath,
-                        brush = Brush.horizontalGradient(
-                            listOf(Color(0xFFFFD500), Color(0xFFFFEB3B), Color(0xFFFFC107))
-                        )
-                    )
-                }
-
-                PenInstrument.ERASER -> {
-                    // Eraser stylus tool (matches Image 1 Pen 5)
-                    val barrelTop = h * 0.34f
-                    drawRoundRect(
-                        brush = Brush.horizontalGradient(
-                            listOf(Color(0xFF2D3035), Color(0xFF3C4148), Color(0xFF222428))
-                        ),
-                        topLeft = Offset(0f, barrelTop),
-                        size = Size(w, h - barrelTop),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx(), 5.dp.toPx())
-                    )
-                    // Dashed selection loop at tip
-                    drawCircle(
-                        color = Color(0xFFB0BEC5),
-                        radius = 8.dp.toPx(),
-                        center = Offset(w / 2f, h * 0.18f),
-                        style = Stroke(
-                            width = 2.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
-                        )
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(4.dp))
-
-        // Active indicator dot
-        Box(
-            modifier = Modifier
-                .size(5.dp)
-                .clip(CircleShape)
-                .background(
-                    if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
-                )
-        )
-    }
 }
 
 // ── Rainbow Color Swatch (Matches Image 1) ────────────────────────────────────
@@ -925,7 +792,7 @@ private fun RainbowColorSwatch(
 ) {
     Box(
         modifier = modifier
-            .size(42.dp)
+            .size(43.dp).shadow(4.dp, CircleShape).background(Color.White, CircleShape).padding(4.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
@@ -940,13 +807,13 @@ private fun RainbowColorSwatch(
             drawCircle(
                 brush = Brush.sweepGradient(rainbowColors),
                 radius = size.minDimension / 2f - 1.dp.toPx(),
-                style = Stroke(width = 3.5.dp.toPx())
+                style = Stroke(width = 7.dp.toPx())
             )
         }
         // Inner selected color circle
         Box(
             modifier = Modifier
-                .size(30.dp)
+                .size(21.dp)
                 .clip(CircleShape)
                 .background(selectedColor.copy(alpha = opacity))
                 .border(1.dp, if (isAppInDarkTheme()) Color.White.copy(alpha = 0.7f) else Color.Black.copy(alpha = 0.25f), CircleShape)
@@ -979,87 +846,6 @@ private fun StaggeredToolbarItem(
 
 // ── Draw brush stroke ──────────────────────────────────────────────────────────
 
-private fun DrawScope.drawBrushStroke(line: ScribbleLine) {
-    if (line.points.size < 2) return
-    val paintAlpha = line.opacity
-
-    when {
-        line.isEraser -> {
-            val path = buildSmoothPath(line.points)
-            drawPath(path, line.color, style = Stroke(
-                width = (line.widths.average().toFloat()) * 3f,
-                cap = StrokeCap.Round, join = StrokeJoin.Round
-            ))
-        }
-        line.brushType == BrushType.WATERCOLOR -> {
-            // Multiple overlapping translucent strokes for wet look
-            repeat(3) { pass ->
-                val path = buildSmoothPath(line.points)
-                drawPath(
-                    path, line.color.copy(alpha = paintAlpha * 0.35f),
-                    style = Stroke(
-                        width = line.widths.average().toFloat() * (1f + pass * 0.3f),
-                        cap = StrokeCap.Round, join = StrokeJoin.Round
-                    )
-                )
-            }
-        }
-        line.brushType == BrushType.PENCIL -> {
-            // Draw with slightly jittery, thin paths for pencil texture
-            for (i in 1 until line.points.size) {
-                val prev = line.points[i - 1]
-                val curr = line.points[i]
-                val w = line.widths.getOrElse(i) { line.widths.lastOrNull() ?: 4f }
-                // Main line
-                drawLine(
-                    line.color.copy(alpha = paintAlpha * 0.85f),
-                    prev, curr, strokeWidth = w,
-                    cap = StrokeCap.Butt
-                )
-                // Texture parallel line (offset slightly)
-                if (i % 3 == 0) {
-                    drawLine(
-                        line.color.copy(alpha = paintAlpha * 0.25f),
-                        Offset(prev.x + 1.5f, prev.y + 0.5f),
-                        Offset(curr.x + 1.5f, curr.y + 0.5f),
-                        strokeWidth = w * 0.4f, cap = StrokeCap.Butt
-                    )
-                }
-            }
-        }
-        else -> {
-            // Pen, Marker, Calligraphy — variable-width strokes
-            for (i in 1 until line.points.size) {
-                val prev = line.points[i - 1]
-                val curr = line.points[i]
-                val w = line.widths.getOrElse(i) { line.widths.lastOrNull() ?: line.brushType.defaultStrokeWidth }
-                drawLine(
-                    line.color.copy(alpha = paintAlpha),
-                    prev, curr,
-                    strokeWidth = w,
-                    cap = line.brushType.strokeCap
-                )
-            }
-        }
-    }
-}
-
-private fun buildSmoothPath(points: List<Offset>): Path {
-    val path = Path()
-    if (points.isEmpty()) return path
-    path.moveTo(points.first().x, points.first().y)
-    for (i in 1 until points.size) {
-        val prev = points[i - 1]
-        val curr = points[i]
-        path.cubicTo(
-            prev.x + (curr.x - prev.x) / 3f, prev.y + (curr.y - prev.y) / 3f,
-            curr.x - (curr.x - prev.x) / 3f, curr.y - (curr.y - prev.y) / 3f,
-            curr.x, curr.y
-        )
-    }
-    return path
-}
-
 // ── Bitmap helpers ─────────────────────────────────────────────────────────────
 
 private fun loadBitmapFromUri(context: Context, uri: Uri): Bitmap? {
@@ -1070,48 +856,39 @@ private fun loadBitmapFromUri(context: Context, uri: Uri): Bitmap? {
 
 private fun saveCanvasToBitmap(
     context: Context,
-    lines: List<ScribbleLine>,
-    photos: List<CanvasPhoto>,
-    canvasWidth: Int,
-    canvasHeight: Int,
-    backgroundColor: Int = android.graphics.Color.WHITE
+    dimensions: IntSize,
+    density: androidx.compose.ui.unit.Density,
+    render: DrawScope.() -> Unit
 ): String? {
     return try {
-        val bitmap = Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bitmap)
-        canvas.drawColor(backgroundColor)
-
-        // Draw background
-        photos.firstOrNull { it.isBackground }?.let { p ->
-            canvas.drawBitmap(p.bitmap.asAndroidBitmap(),
-                android.graphics.Rect(0, 0, p.bitmap.width, p.bitmap.height),
-                android.graphics.RectF(0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat()), null)
-        }
-        // Draw floating photos
-        photos.filter { !it.isBackground }.forEach { p ->
-            canvas.drawBitmap(p.bitmap.asAndroidBitmap(),
-                android.graphics.Rect(0, 0, p.bitmap.width, p.bitmap.height),
-                android.graphics.RectF(p.offset.x, p.offset.y, p.offset.x + p.size.width, p.offset.y + p.size.height), null)
-        }
-        // Draw strokes
-        val paint = Paint().apply { isAntiAlias = true; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
-        lines.forEach { line ->
-            paint.color = if (line.isEraser) backgroundColor else line.color.copy(alpha = line.opacity).toArgb()
-            paint.xfermode = null
-            val path = android.graphics.Path()
-            if (line.points.isNotEmpty()) {
-                path.moveTo(line.points.first().x, line.points.first().y)
-                for (i in 1 until line.points.size) {
-                    paint.strokeWidth = (line.widths.getOrElse(i) { line.brushType.defaultStrokeWidth }) * 2f
-                    path.lineTo(line.points[i].x, line.points[i].y)
-                }
-                canvas.drawPath(path, paint)
-            }
-        }
-
+        val image = ImageBitmap(dimensions.width, dimensions.height)
+        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+            density, androidx.compose.ui.unit.LayoutDirection.Ltr,
+            androidx.compose.ui.graphics.Canvas(image),
+            Size(dimensions.width.toFloat(), dimensions.height.toFloat()), render
+        )
+        val bitmap = image.asAndroidBitmap()
         val dir = File(context.filesDir, "scribbles").also { if (!it.exists()) it.mkdirs() }
         val file = File(dir, "scribble_${UUID.randomUUID()}.png")
         FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
         file.absolutePath
     } catch (e: Exception) { e.printStackTrace(); null }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BrushControl(label: String, amount: Float, limits: ClosedFloatingPointRange<Float>, readout: String, change: (Float) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label,Modifier.width(56.dp),fontSize = 13.sp,fontWeight = FontWeight.SemiBold)
+        Slider(amount,change,Modifier.weight(1f).height(36.dp),valueRange = limits,
+            thumb = { Box(Modifier.size(17.dp).shadow(3.dp,CircleShape).background(Color.White,CircleShape)
+                .border(1.dp,Color(0xFFBB95FF),CircleShape)) },
+            track = {
+                Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color(0x447450A0))) {
+                    Box(Modifier.fillMaxWidth(((amount-limits.start)/(limits.endInclusive-limits.start)).coerceIn(0f,1f))
+                        .fillMaxHeight().background(Color(0xFF8147FF)))
+                }
+            })
+        Text(readout,Modifier.padding(start = 5.dp).width(41.dp), fontSize = 12.sp,fontWeight = FontWeight.Bold)
+    }
 }

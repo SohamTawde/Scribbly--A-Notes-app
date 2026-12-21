@@ -50,7 +50,7 @@ fun ArchiveScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Archive", color = if (glassyUiEnabled) Color.White else LocalContentColor.current) },
+                title = { PaperTitle("Archive") },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
@@ -71,6 +71,7 @@ fun ArchiveScreen(
         Column(
             modifier = Modifier
                 .padding(paddingValues)
+                .paperDots(MaterialTheme.colorScheme.onBackground)
                 .fillMaxSize()
         ) {
             // Search field

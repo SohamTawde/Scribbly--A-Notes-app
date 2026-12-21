@@ -12,10 +12,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFF5B9BFF),
+    primary = Color(0xFFB9A2FF),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFF1E3A6B),
-    onPrimaryContainer = Color(0xFFDCE8FF),
+    primaryContainer = Color(0xFF463470),
+    onPrimaryContainer = Color(0xFFECE5FF),
     secondary = SecondaryColor,
     onSecondary = Color.White,
     secondaryContainer = Color(0xFF3B2F66),
@@ -31,20 +31,20 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = DarkOnSurface,
     onSurfaceVariant = Color(0xFF9AA6BA),
     outline = Color(0xFF55627A),
-    outlineVariant = Color(0xFF2A3549),
+    outlineVariant = Color(0xFF403952),
     error = Color(0xFFF87171),
-    surfaceContainerHighest = Color(0xFF2A3549),
-    surfaceContainerHigh = Color(0xFF212B3E),
-    surfaceContainer = Color(0xFF1A2335),
-    surfaceContainerLow = Color(0xFF151D2E),
-    surfaceContainerLowest = Color(0xFF0B1120)
+    surfaceContainerHighest = Color(0xFF403952),
+    surfaceContainerHigh = Color(0xFF3C3050),
+    surfaceContainer = Color(0xFF352946),
+    surfaceContainerLow = Color(0xFF242033),
+    surfaceContainerLowest = Color(0xFF291F39)
 )
 
 private val LightColorScheme = lightColorScheme(
     primary = PrimaryColor,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCE8FF),
-    onPrimaryContainer = Color(0xFF0F2D66),
+    primaryContainer = Color(0xFFECE5FF),
+    onPrimaryContainer = Color(0xFF301B63),
     secondary = SecondaryColor,
     onSecondary = Color.White,
     secondaryContainer = Color(0xFFEDE7FF),
@@ -60,12 +60,12 @@ private val LightColorScheme = lightColorScheme(
     onSurface = LightOnSurface,
     onSurfaceVariant = Color(0xFF6B7280),
     outline = Color(0xFF9CA3AF),
-    outlineVariant = Color(0xFFE2E8F0),
+    outlineVariant = Color(0xFFE6DEE9),
     error = Color(0xFFEF4444),
-    surfaceContainerHighest = Color(0xFFE2E8F2),
-    surfaceContainerHigh = Color(0xFFEDF2F9),
-    surfaceContainer = Color(0xFFF3F6FB),
-    surfaceContainerLow = Color(0xFFF8FAFD),
+    surfaceContainerHighest = Color(0xFFEEE6EF),
+    surfaceContainerHigh = Color(0xFFFAF5F1),
+    surfaceContainer = Color(0xFFF6F2ED),
+    surfaceContainerLow = Color(0xFFFFF9F4),
     surfaceContainerLowest = Color.White
 )
 

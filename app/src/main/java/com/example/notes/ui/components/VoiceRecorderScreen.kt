@@ -64,11 +64,14 @@ fun VoiceRecorderScreen(
     val barCount = 42
     val amplitudes = remember { mutableStateListOf<Float>().apply { repeat(barCount) { add(0.06f) } } }
 
-    fun start() {
+    fun beginRecording() {
         try {
             val dir = File(context.filesDir, "audio").apply { mkdirs() }
             val file = File(dir, "voice_${System.currentTimeMillis()}.m4a")
-            val rec = createRecorder(context).apply {
+            outputFile = file
+            val rec = createRecorder(context)
+            recorder = rec
+            rec.apply {
                 setAudioSource(MediaRecorder.AudioSource.MIC)
                 setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                 setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
@@ -78,31 +81,42 @@ fun VoiceRecorderScreen(
                 prepare()
                 start()
             }
-            recorder = rec
-            outputFile = file
+            elapsedMs = 0
             state = RecState.RECORDING
         } catch (e: Exception) {
-            Toast.makeText(context, "Recording failed: ${e.message}", Toast.LENGTH_SHORT).show()
+            recorder?.release()
+            recorder = null
+            outputFile?.delete()
+            outputFile = null
+            state = RecState.IDLE
+            Toast.makeText(context, "Microphone unavailable. Check access and try again.", Toast.LENGTH_SHORT).show()
         }
     }
 
     fun togglePause() {
-        val rec = recorder ?: return start()
+        val rec = recorder ?: return beginRecording()
         try {
             if (state == RecState.RECORDING) { rec.pause(); state = RecState.PAUSED }
             else if (state == RecState.PAUSED) { rec.resume(); state = RecState.RECORDING }
         } catch (_: Exception) { }
     }
 
-    fun stopRecorder() {
-        try { recorder?.stop() } catch (_: Exception) { }
-        recorder?.release()
+    fun stopRecorder(): Boolean {
+        val active = recorder ?: return false
         recorder = null
+        state = RecState.IDLE
+        return try { active.stop(); true } catch (_: RuntimeException) { false }
+        finally { active.release() }
     }
 
     fun save() {
-        if (recorder == null) { onDismiss(); return }
-        stopRecorder()
+        if (recorder == null) return
+        if (!stopRecorder() || (outputFile?.length() ?: 0L) == 0L) {
+            outputFile?.delete()
+            outputFile = null
+            Toast.makeText(context, "No audio captured. Tap the mic to try again.", Toast.LENGTH_SHORT).show()
+            return
+        }
         saved = true
         outputFile?.let { onSaved(it.absolutePath) }
     }
@@ -114,7 +128,7 @@ fun VoiceRecorderScreen(
     }
 
     // Auto-start recording when opened
-    LaunchedEffect(Unit) { start() }
+    LaunchedEffect(Unit) { beginRecording() }
 
     // Poll amplitude + timer
     LaunchedEffect(state) {
@@ -163,7 +177,7 @@ fun VoiceRecorderScreen(
                 Spacer(Modifier.height(48.dp))
                 Text(
                     text = when (state) {
-                        RecState.IDLE -> "Preparing microphone…"
+                        RecState.IDLE -> "Tap the mic to start recording."
                         RecState.RECORDING -> "Listening…\nSpeak clearly, your voice is being captured."
                         RecState.PAUSED -> "Paused\nTap the mic to continue recording."
                     },

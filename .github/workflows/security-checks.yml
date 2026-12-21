@@ -1,0 +1,29 @@
+name: Security regression checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '15 6 * * 1'
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tools/backup.test.cjs
+      - run: ./windows/build.ps1
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 -tags production ./...
+        working-directory: windows

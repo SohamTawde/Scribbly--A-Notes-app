@@ -147,25 +147,9 @@ fun VaultScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(vault.background)
+            .background(MaterialTheme.colorScheme.background)
+            .paperDots(MaterialTheme.colorScheme.onBackground)
     ) {
-        // Ambient glow blobs (decoration)
-        Box(
-            modifier = Modifier
-                .size(280.dp)
-                .offset(x = (-60).dp, y = 60.dp)
-                .blur(110.dp)
-                .background(vault.glowColor.copy(alpha = 0.35f), CircleShape)
-        )
-        Box(
-            modifier = Modifier
-                .size(220.dp)
-                .align(Alignment.BottomEnd)
-                .offset(x = 50.dp, y = (-80).dp)
-                .blur(90.dp)
-                .background(vault.accentPurple.copy(alpha = 0.2f), CircleShape)
-        )
-
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -193,7 +177,7 @@ fun VaultScreen(
                             }
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                "Private Vault",
+                                "Private Vault", modifier = Modifier.swoosh().padding(bottom = 6.dp),
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 22.sp,

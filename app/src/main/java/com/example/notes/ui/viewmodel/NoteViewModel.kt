@@ -81,7 +81,9 @@ class NoteViewModel(
     private val _noteTags = MutableStateFlow<Set<String>>(emptySet())
     val noteTags = _noteTags.asStateFlow()
 
-    private var editingNoteId: Long = 0
+    val vaultOpen = mutableStateOf(false)
+    var editingNoteId by mutableStateOf(0L)
+        private set
 
     // Flows
     val notes: StateFlow<List<NoteWithTags>> = combine(
@@ -111,7 +113,7 @@ class NoteViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val lockedNotes: StateFlow<List<NoteWithTags>> = repository.getLockedNotes()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0, 0), emptyList())
 
     // Actions
     fun onSearchQueryChanged(query: String) {
@@ -242,6 +244,7 @@ class NoteViewModel(
 
     fun saveTodo(todo: TodoEntity, onSaved: (Long) -> Unit = {}) = viewModelScope.launch {
         val id = repository.saveTodo(todo)
+        application?.let { com.example.notes.data.TaskReminder.schedule(it,todo.copy(id=id)) }
         onSaved(id)
         if (todo.latitude != null && todo.longitude != null && !todo.isCompleted) {
             application?.let { ctx ->
@@ -252,6 +255,7 @@ class NoteViewModel(
 
     fun deleteTodo(todo: TodoEntity) = viewModelScope.launch {
         repository.deleteTodo(todo)
+        application?.let { com.example.notes.data.TaskReminder.cancel(it,todo.id) }
         application?.let { ctx ->
             com.example.notes.data.GeofenceHelper(ctx).removeGeofence(todo.id)
         }
@@ -261,6 +265,7 @@ class NoteViewModel(
         val nextCompleted = !todo.isCompleted
         repository.updateTodoCompletion(todo.id, nextCompleted)
         application?.let { ctx ->
+            com.example.notes.data.TaskReminder.schedule(ctx,todo.copy(isCompleted=nextCompleted))
             if (nextCompleted) {
                 com.example.notes.data.GeofenceHelper(ctx).removeGeofence(todo.id)
             } else {
@@ -279,32 +284,37 @@ class NoteViewModel(
         data class Error(val message: String) : GeocodingResult()
     }
 
+    private var lookup: kotlinx.coroutines.Job? = null
+
     fun geocodeAddress(addressQuery: String) {
+        clearGeocodingState()
         if (addressQuery.isBlank()) return
+        val context = application
+        if (context == null || !android.location.Geocoder.isPresent()) {
+            geocodingState = GeocodingResult.Error("Address search is unavailable on this device.")
+            return
+        }
         geocodingState = GeocodingResult.Loading
-        viewModelScope.launch(Dispatchers.IO) {
+        lookup = viewModelScope.launch {
             try {
-                val geocoder = android.location.Geocoder(application ?: return@launch)
-                @Suppress("DEPRECATION")
-                val addresses = geocoder.getFromLocationName(addressQuery, 1)
-                if (!addresses.isNullOrEmpty()) {
-                    val address = addresses[0]
-                    val addressText = address.getAddressLine(0) ?: addressQuery
-                    geocodingState = GeocodingResult.Success(
-                        address = addressText,
-                        latitude = address.latitude,
-                        longitude = address.longitude
-                    )
-                } else {
-                    geocodingState = GeocodingResult.Error("No coordinates found for this address")
+                val address = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    @Suppress("DEPRECATION")
+                    android.location.Geocoder(context).getFromLocationName(addressQuery, 1)?.firstOrNull()
                 }
-            } catch (e: Exception) {
-                geocodingState = GeocodingResult.Error(e.localizedMessage ?: "Geocoding failed")
+                geocodingState = if (address != null && address.hasLatitude() && address.hasLongitude()) {
+                    GeocodingResult.Success(address.getAddressLine(0) ?: addressQuery, address.latitude, address.longitude)
+                } else GeocodingResult.Error("No coordinates found for this address")
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                geocodingState = GeocodingResult.Error("Address search failed. Try again.")
             }
         }
     }
 
     fun clearGeocodingState() {
+        lookup?.cancel()
+        lookup = null
         geocodingState = null
     }
 

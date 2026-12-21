@@ -52,10 +52,7 @@ fun SettingsScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        "Settings",
-                        color = if (glassyUiEnabled) glassyContentColor else LocalContentColor.current
-                    )
+                    PaperTitle("Settings")
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
@@ -79,6 +76,7 @@ fun SettingsScreen(
         Column(
             modifier = Modifier
                 .padding(paddingValues)
+                .paperDots(MaterialTheme.colorScheme.onBackground)
                 .fillMaxSize()
                 .padding(horizontal = 16.dp)
                 .verticalScroll(rememberScrollState()),
@@ -98,7 +96,7 @@ fun SettingsScreen(
                             imageVector = Icons.Default.Brightness4,
                             contentDescription = "Theme Icon",
                             tint = if (glassyUiEnabled) {
-                                if (isDark) Color(0xFF93C5FD) else Color(0xFF4338CA)
+                                if (isDark) Color(0xFFC4A6FF) else Color(0xFF7044EE)
                             } else MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.width(12.dp))
@@ -117,7 +115,7 @@ fun SettingsScreen(
                             val isSelected = themeMode == mode
                             val containerColor = if (isSelected) {
                                 if (glassyUiEnabled) {
-                                    if (isDark) Color.White.copy(alpha = 0.20f) else Color(0xFF4338CA).copy(alpha = 0.15f)
+                                    if (isDark) Color.White.copy(alpha = 0.20f) else Color(0xFF7044EE).copy(alpha = 0.15f)
                                 } else MaterialTheme.colorScheme.primaryContainer
                             } else {
                                 Color.Transparent
@@ -148,6 +146,8 @@ fun SettingsScreen(
                 }
             }
 
+            SettingsCard(glassyUiEnabled = glassyUiEnabled, isDark = isDark) { CatSetting() }
+
             // Glassy UI Toggle Card
             SettingsCard(glassyUiEnabled = glassyUiEnabled, isDark = isDark) {
                 Row(
@@ -160,18 +160,18 @@ fun SettingsScreen(
                         imageVector = Icons.Default.Palette,
                         contentDescription = "Glassy UI Icon",
                         tint = if (glassyUiEnabled) {
-                            if (isDark) Color(0xFFC4B5FD) else Color(0xFF4338CA)
+                            if (isDark) Color(0xFFC4B5FD) else Color(0xFF7044EE)
                         } else MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Glassy UI (Glassmorphism)",
+                            text = "Glass effect",
                             style = MaterialTheme.typography.titleMedium,
                             color = if (glassyUiEnabled) glassyContentColor else MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Frosted glass panels and mesh gradients",
+                            text = "Translucent cards and soft gradients",
                             style = MaterialTheme.typography.bodySmall,
                             color = if (glassyUiEnabled) glassyContentColor.copy(alpha = 0.55f) else MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -181,8 +181,8 @@ fun SettingsScreen(
                         onCheckedChange = { viewModel.setGlassyUiEnabled(it) },
                         colors = if (glassyUiEnabled) {
                             SwitchDefaults.colors(
-                                checkedThumbColor = if (isDark) Color.White else Color(0xFF4338CA),
-                                checkedTrackColor = if (isDark) Color.White.copy(alpha = 0.25f) else Color(0xFF4338CA).copy(alpha = 0.20f)
+                                checkedThumbColor = if (isDark) Color.White else Color(0xFF7044EE),
+                                checkedTrackColor = if (isDark) Color.White.copy(alpha = 0.25f) else Color(0xFF7044EE).copy(alpha = 0.20f)
                             )
                         } else {
                             SwitchDefaults.colors()
@@ -205,7 +205,7 @@ fun SettingsScreen(
                             imageVector = Icons.Default.FormatSize,
                             contentDescription = "Font Size",
                             tint = if (glassyUiEnabled) {
-                                if (isDark) Color(0xFF93C5FD) else Color(0xFF4338CA)
+                                if (isDark) Color(0xFFC4A6FF) else Color(0xFF7044EE)
                             } else MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.width(12.dp))
@@ -223,7 +223,7 @@ fun SettingsScreen(
                             val isSelected = fontSizeScale == scale
                             val containerColor = if (isSelected) {
                                 if (glassyUiEnabled) {
-                                    if (isDark) Color.White.copy(alpha = 0.20f) else Color(0xFF4338CA).copy(alpha = 0.15f)
+                                    if (isDark) Color.White.copy(alpha = 0.20f) else Color(0xFF7044EE).copy(alpha = 0.15f)
                                 } else MaterialTheme.colorScheme.primaryContainer
                             } else Color.Transparent
                             val labelColor = if (isSelected) {
@@ -267,7 +267,7 @@ fun SettingsScreen(
                             imageVector = Icons.Default.Label,
                             contentDescription = "Tags",
                             tint = if (glassyUiEnabled) {
-                                if (isDark) Color(0xFFC4B5FD) else Color(0xFF4338CA)
+                                if (isDark) Color(0xFFC4B5FD) else Color(0xFF7044EE)
                             } else MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.width(12.dp))
@@ -301,8 +301,7 @@ fun SettingsScreen(
                                         style = MaterialTheme.typography.labelMedium.copy(
                                             fontWeight = FontWeight.SemiBold
                                         ),
-                                        color = if (tag.color != 0) Color(tag.color)
-                                               else (if (glassyUiEnabled) glassyContentColor else MaterialTheme.colorScheme.onSurface),
+                                        color = if (glassyUiEnabled) glassyContentColor else MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                     )
                                 }
@@ -337,7 +336,7 @@ fun SettingsScreen(
                         imageVector = Icons.Default.Info,
                         contentDescription = "Info Icon",
                         tint = if (glassyUiEnabled) {
-                            if (isDark) Color(0xFF93C5FD) else Color(0xFF4338CA)
+                            if (isDark) Color(0xFFC4A6FF) else Color(0xFF7044EE)
                         } else MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.width(12.dp))

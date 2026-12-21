@@ -6,9 +6,9 @@ import androidx.compose.ui.graphics.Color
 
 import androidx.compose.material3.MaterialTheme
 
-// Modern soft-blue design system
-val PrimaryColor = Color(0xFF4A8DF8) // Soft Azure Blue
-val PrimaryDeep = Color(0xFF2F6FE0)
+// Scribbly paper design system
+val PrimaryColor = Color(0xFF7044EE)
+val PrimaryDeep = Color(0xFF5026C9)
 val SecondaryColor = Color(0xFFA78BFA) // Lavender
 val TertiaryColor = Color(0xFF34D399) // Mint
 
@@ -18,19 +18,19 @@ val AccentAmber = Color(0xFFFBBF24)
 val AccentMint = Color(0xFF34D399)
 val AccentViolet = Color(0xFFA78BFA)
 
-// Deep navy colors for Dark Mode
-val DarkBackground = Color(0xFF0B1120)
-val DarkSurface = Color(0xFF151D2E)
-val DarkSurfaceVariant = Color(0xFF1F2A3F)
+// Deep plum colors for Dark Mode
+val DarkBackground = Color(0xFF291F39)
+val DarkSurface = Color(0xFF342747)
+val DarkSurfaceVariant = Color(0xFF322D44)
 val DarkOnBackground = Color(0xFFF1F5FB)
 val DarkOnSurface = Color(0xFFE6ECF5)
 
-// Airy blue-grey colors for Light Mode
-val LightBackground = Color(0xFFEAF0F8)
+// Warm paper colors for Light Mode
+val LightBackground = Color(0xFFFFFAF6)
 val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceVariant = Color(0xFFF3F6FB)
-val LightOnBackground = Color(0xFF111827)
-val LightOnSurface = Color(0xFF1F2937)
+val LightSurfaceVariant = Color(0xFFF6F2ED)
+val LightOnBackground = Color(0xFF211A35)
+val LightOnSurface = Color(0xFF28223A)
 
 // Harmony-curated Note Background Colors (Index to ARGB Color) - Soft Material You Pastels!
 val NoteColors = listOf(

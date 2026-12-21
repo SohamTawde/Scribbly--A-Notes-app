@@ -60,7 +60,7 @@ python -m http.server 8080 --bind 127.0.0.1 --directory website
 
 ### Windows
 
-Build on 64-bit Windows with Go 1.23 or newer, PowerShell, and the Microsoft Edge WebView2 Runtime. Fetching Go modules on the first build requires internet access.
+Build on 64-bit Windows with Go 1.27.5 or newer, PowerShell, and the Microsoft Edge WebView2 Runtime. Fetching Go modules on the first build requires internet access.
 
 ```powershell
 .\windows\build.ps1
@@ -75,7 +75,13 @@ Open the project root in Android Studio with JDK 17 and Android SDK 36 installed
 
 To install a debug build from PowerShell with a device connected, run `.\gradlew.bat installDebug`.
 
+## Little Guy
+
+Enable **Little Guy** in Settings on Android, Windows or the web. Tap or click the cat for Follow, Stay, Jump, Nap and Hide. Drag him to park him. Responses use local rules and do not send notes to a chatbot service.
+
 ## Reminders and notifications
+
+On Android, set a future time on a task and allow notifications. Android may delay delivery to conserve battery. For a nearby alert, find a place and grant precise and background location access. Completing or deleting the task cancels its reminder.
 
 In the Windows or web editor, choose the **bell**, set a local date and time, then save the note. Use the toolbar bell to see upcoming and overdue notes. Only active notes trigger reminders. Choose **Open** to edit a note or **Done** to clear its reminder.
 
@@ -85,11 +91,19 @@ Popups appear inside Scribbly. If you close the app or switch tabs, overdue remi
 
 **Each library lives on its own device.** There is no automatic sync. The Windows app and web app use IndexedDB, and each browser profile and site address has its own storage. Export a copy before clearing site data, changing addresses, or moving computers.
 
-1. Open **Settings → Export backup** in the Windows or web app.
-2. Keep the JSON file somewhere private. It includes attachments and trash, and is **unencrypted**.
-3. On the destination, choose **Settings → Import backup**. Existing IDs are skipped, so importing again will leave the destination’s edits intact.
+1. In **Settings**, enter and confirm a unique password of at least 12 characters, then choose **Export backup**.
+2. Store the encrypted JSON and password separately. The backup includes attachments and trash. A lost password cannot be recovered.
+3. Enter the password on the destination and choose **Import backup**. Older plaintext exports still import without a password. Existing IDs are skipped, so importing again will leave the destination’s edits intact.
 
 Android uses a separate format. The web and Windows apps accept attachments up to 12 MB each. Recording needs microphone permission and a supported browser or runtime. Use **Choose audio** to attach an existing recording.
+
+## Android privacy
+
+Locked notes use Android Keystore for title, body and attachment references. Scribbly also encrypts app-managed photos, drawings and recordings when locking a note. Original files outside Scribbly, tags and timestamps are outside this protection. Android automatic backup is disabled. Uninstalling or clearing app data can permanently remove notes and their key. See [Privacy](website/index.html#privacy).
+
+## Android tests
+
+Run <code>.\gradlew.bat :app:testDebugUnitTest</code> for unit tests. On a connected test device, use <code>.\gradlew.bat -PisolatedDeviceTests :app:connectedDebugAndroidTest</code> for a separate test installation. Enable notifications for the QA installation to include the reminder test. Without permission, that test is skipped.
 
 ## Inside the project
 

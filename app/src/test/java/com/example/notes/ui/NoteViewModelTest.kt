@@ -8,6 +8,7 @@ import com.example.notes.data.local.TodoEntity
 import com.example.notes.ui.viewmodel.NoteViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.*
@@ -30,6 +31,22 @@ class NoteViewModelTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun audioOnlyNoteSurvivesSaveAndReopen() = runTest {
+        val repository = FakeNoteRepository()
+        val vm = NoteViewModel(repository)
+        vm.loadNoteForEditing(0)
+        vm.noteAudioPath = "audio/test.m4a"
+        vm.saveEditingNote()
+        advanceUntilIdle()
+        val saved = repository.getNotes().first().single()
+        assertEquals("audio/test.m4a", saved.note.audioFilePath)
+        val reopened = NoteViewModel(repository)
+        reopened.loadNoteForEditing(saved.note.id)
+        advanceUntilIdle()
+        assertEquals("audio/test.m4a", reopened.noteAudioPath)
     }
 
     @Test

@@ -41,7 +41,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                         val todoId = geofence.requestId.toLongOrNull() ?: continue
                         val todo = repository?.getTodoById(todoId)
                         if (todo != null && !todo.isCompleted) {
-                            sendNotification(context, todo.title, todo.locationName ?: "your set location")
+                            sendNotification(context, todo.id, todo.title, todo.locationName ?: "your set location")
                         }
                     }
                 } catch (e: Exception) {
@@ -53,40 +53,43 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun sendNotification(context: Context, title: String, location: String) {
-        val channelId = "todo_geofence_channel"
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+}
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                channelId,
-                "Todo Geofence Reminders",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Notifies you when you are near tasks with locations set."
-            }
-            notificationManager.createNotificationChannel(channel)
+internal fun sendNotification(context: Context, id: Long, title: String, location: String? = null) {
+    if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+        != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+    val channelId = if (location == null) "task_due" else "todo_geofence_channel"
+    val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val channel = NotificationChannel(
+            channelId,
+            if (location == null) "Task reminders" else "Location reminders",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = if (location == null) "Tasks that are due" else "Nearby tasks"
         }
-
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            0,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val notification = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Task Reminder Nearby!")
-            .setContentText("Don't forget: \"$title\" at $location")
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true)
-            .build()
-
-        notificationManager.notify(System.currentTimeMillis().toInt(), notification)
+        notificationManager.createNotificationChannel(channel)
     }
+
+    val intent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+    }
+    val pendingIntent = PendingIntent.getActivity(
+        context,
+        0,
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    val notification = NotificationCompat.Builder(context, channelId)
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle(if (location == null) "Task due" else "Task nearby")
+        .setContentText(if (location == null) title else "$title · $location")
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setContentIntent(pendingIntent)
+        .setAutoCancel(true)
+        .build()
+
+    notificationManager.notify("task-$id", 0, notification)
 }

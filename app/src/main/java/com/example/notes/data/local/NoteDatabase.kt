@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [NoteEntity::class, TagEntity::class, NoteTagCrossRef::class, TodoEntity::class], version = 3, exportSchema = false)
+@Database(entities = [NoteEntity::class, TagEntity::class, NoteTagCrossRef::class, TodoEntity::class], version = 4, exportSchema = false)
 abstract class NoteDatabase : RoomDatabase() {
     abstract fun noteDao(): NoteDao
     abstract fun todoDao(): TodoDao
@@ -18,14 +18,14 @@ abstract class NoteDatabase : RoomDatabase() {
 
         fun getDatabase(context: Context): NoteDatabase {
             return INSTANCE ?: synchronized(this) {
+                INSTANCE?.let { return it }
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
                     NoteDatabase::class.java,
                     "notes_database"
                 )
                 .addCallback(DatabaseCallback())
-                .addMigrations(MIGRATION_2_3)
-                .fallbackToDestructiveMigration()
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
                 .build()
                 INSTANCE = instance
                 instance
@@ -36,6 +36,30 @@ abstract class NoteDatabase : RoomDatabase() {
         private val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE notes ADD COLUMN skin INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        // Room wraps the upgrade in a transaction. A failed encryption aborts it.
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val names = VaultFields.columns
+                var last = Long.MIN_VALUE
+                while (true) {
+                    val row = db.query("SELECT id, ${names.joinToString()} FROM notes " +
+                        "WHERE isLocked = 1 AND id > ? ORDER BY id LIMIT 1", arrayOf(last)).use { c ->
+                        if (!c.moveToFirst()) null else {
+                            last = c.getLong(0)
+                            names.mapIndexed { i, name ->
+                                c.getString(i + 1)?.let {
+                                    if (i >= 2) VaultMedia.protect(it)
+                                    VaultFields.seal(name, it)
+                                }
+                            }
+                        }
+                    } ?: break
+                    db.execSQL("UPDATE notes SET ${names.joinToString { "$it = ?" }} WHERE id = ?",
+                        row.toTypedArray<Any?>() + last)
+                }
             }
         }
 

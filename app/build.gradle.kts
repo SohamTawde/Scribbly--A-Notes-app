@@ -10,6 +10,7 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "com.example.notes"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
         versionCode = 1
@@ -17,6 +18,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (providers.gradleProperty("isolatedDeviceTests").isPresent) applicationIdSuffix = ".qa"
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -45,6 +49,7 @@ kotlin {
 }
 
 dependencies {
+  implementation("com.google.crypto.tink:tink-android:1.16.0")
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
   androidTestImplementation(composeBom)

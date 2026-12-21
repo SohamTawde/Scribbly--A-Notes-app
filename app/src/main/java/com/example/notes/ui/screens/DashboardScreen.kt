@@ -165,13 +165,50 @@ fun DashboardScreen(
         } else onNavigateToEditor(noteWithTags.note.id)
     }
 
+    var pendingDelete by remember { mutableStateOf<NoteWithTags?>(null) }
+    pendingDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete note?") },
+            text = { Text("This permanently deletes the note. You can archive it instead to keep a copy.") },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDelete = null
+                    viewModel.deleteNote(target.note)
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            }
+        )
+    }
+    var showTools by remember { mutableStateOf(false) }
+    var pinsOnly by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val cat = LocalCat.current
+    var lastPage by remember { mutableIntStateOf(pagerState.settledPage) }
+    LaunchedEffect(pagerState.settledPage) {
+        val page = pagerState.settledPage
+        if (page != lastPage) cat.react(when(page) {
+            1 -> "Mrrp! Which task first?"
+            2 -> "Meow… a trip down memory lane."
+            else -> "Prrr… back to our notes."
+        })
+        lastPage = page
+    }
+    LaunchedEffect(searchQuery) {
+        if (searchQuery.isNotBlank()) {
+            kotlinx.coroutines.delay(550)
+            cat.react("Mrrp… I’m sniffing out clues.", casual = true)
+        }
+    }
+    androidx.activity.compose.BackHandler(pinsOnly) { pinsOnly = false }
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(if (glassyUiEnabled) Color.Transparent else MaterialTheme.colorScheme.background)
+            .followTouches(cat)
     ) {
         HorizontalPager(
             state = pagerState,
+            userScrollEnabled = !pinsOnly,
             modifier = Modifier.fillMaxSize()
         ) { page ->
             Box(
@@ -188,36 +225,50 @@ fun DashboardScreen(
             ) {
                 if (page == 0) {
                     val pinnedNotes = notes.filter { it.note.isPinned }
-                    val regularNotes = notes.filter { !it.note.isPinned }
+                    val regularNotes = if (pinsOnly) emptyList() else notes.filter { !it.note.isPinned }
 
+                    val homeScroll = androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState()
+                    val pinScroll = androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState()
+                    val scrolling = (if (pinsOnly) pinScroll else homeScroll).isScrollInProgress
+                    LaunchedEffect(scrolling) {
+                        if (scrolling) cat.react("Mew! So many things to chase.", casual = true)
+                    }
                     LazyVerticalStaggeredGrid(
+                        state = if (pinsOnly) pinScroll else homeScroll,
                         columns = StaggeredGridCells.Fixed(if (isGridLayout) 2 else 1),
-                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 130.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalItemSpacing = 12.dp,
+                        contentPadding = PaddingValues(start = 15.dp, end = 15.dp, top = 6.dp, bottom = 130.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalItemSpacing = 11.dp,
                         modifier = Modifier
                             .fillMaxSize()
                             .statusBarsPadding()
+                            .paperDots(contentColor)
                     ) {
                         // ── Header ────────────────────────────────────────
                         item(span = StaggeredGridItemSpan.FullLine, key = "header") {
-                            DashboardHeader(
-                                themeMode = themeMode,
-                                contentColor = contentColor,
-                                glassy = glassyUiEnabled,
-                                onThemeClick = {
-                                    val nextTheme = when (themeMode) {
-                                        "system" -> "light"
-                                        "light" -> "dark"
-                                        else -> "system"
+                            Row(Modifier.background(if (glassyUiEnabled) Color.Transparent else MaterialTheme.colorScheme.background), verticalAlignment = Alignment.CenterVertically) {
+                                if (pinsOnly) {
+                                    IconButton(onClick = { pinsOnly = false }) { Icon(Icons.Default.ArrowBack, "Back") }
+                                    Text("Pinned", fontSize = 24.sp, fontWeight = FontWeight.Black)
+                                } else {
+                                    Image(androidx.compose.ui.res.painterResource(R.drawable.paper_mark), null,
+                                        Modifier.size(40.dp).pointerInput(Unit) { detectTapGestures(onLongPress = { showSecretLockReveal = true }) })
+                                    Text("Scribbly", Modifier.padding(start = 8.dp), fontSize = 23.sp, fontWeight = FontWeight.Black, color = contentColor)
+                                }
+                                Spacer(Modifier.weight(1f))
+                                if (pinsOnly) {
+                                    IconButton(onClick = { viewModel.toggleLayout(); cat.react("Meow! A fresh view.") }) {
+                                        Icon(if (isGridLayout) Icons.Default.GridView else Icons.Default.ViewAgenda, "Layout")
                                     }
-                                    viewModel.setThemeMode(nextTheme)
-                                },
-                                onSettingsClick = onNavigateToSettings,
-                                onSecretLongPress = { showSecretLockReveal = true }
-                            )
+                                } else {
+                                    IconButton(onClick = { coroutineScope.launch { pagerState.animateScrollToPage(1) } }) {
+                                        Icon(Icons.Default.NotificationsNone, "Tasks and reminders")
+                                    }
+                                    IconButton(onClick = onNavigateToSettings) { Icon(Icons.Outlined.Settings, "Settings") }
+                                }
+                            }
                         }
-
+                        if (!pinsOnly) {
                         // ── Search ────────────────────────────────────────
                         item(span = StaggeredGridItemSpan.FullLine, key = "search") {
                             SearchBarField(
@@ -225,6 +276,7 @@ fun DashboardScreen(
                                 onQueryChange = { viewModel.onSearchQueryChanged(it) },
                                 glassyUiEnabled = glassyUiEnabled,
                                 isDark = isDark,
+                                onOptions = if (showTools) null else ({ showTools = true }),
                                 onMicClick = {
                                     val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                                         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -234,104 +286,44 @@ fun DashboardScreen(
                                         android.widget.Toast.makeText(context, "Voice search not available", android.widget.Toast.LENGTH_SHORT).show()
                                     }
                                 },
-                                modifier = Modifier.padding(top = 4.dp)
+                                modifier = Modifier.padding(top = 4.dp).background(if (glassyUiEnabled) Color.Transparent else MaterialTheme.colorScheme.background)
                             )
                         }
 
-                        // ── Quick actions (2x2) ───────────────────────────
-                        if (searchQuery.isBlank()) {
-                            item(span = StaggeredGridItemSpan.FullLine, key = "quick") {
-                                Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        QuickActionCard(
-                                            title = "Text Note",
-                                            subtitle = "Write and save your thoughts",
-                                            icon = Icons.Outlined.TextFields,
-                                            accent = MaterialTheme.colorScheme.primary,
-                                            onClick = { onQuickAction("") },
-                                            glassy = glassyUiEnabled,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        QuickActionCard(
-                                            title = "Voice Note",
-                                            subtitle = "Record and save your voice",
-                                            icon = Icons.Outlined.GraphicEq,
-                                            accent = MaterialTheme.colorScheme.primary,
-                                            highlighted = true,
-                                            onClick = { onQuickAction("voice") },
-                                            modifier = Modifier.weight(1f)
-                                        )
+                        item(span = StaggeredGridItemSpan.FullLine, key = "create") {
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    PaperTitle(if (searchQuery.isBlank()) "My notes" else "Results")
+                                }
+                                if (showTools) Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(onClick = { showTools = false }) { Icon(Icons.Default.Close, "Hide tools") }
+                                    Spacer(Modifier.weight(1f))
+                                    IconButton(onClick = { onQuickAction("image") }) { Icon(Icons.Outlined.Image, "Image note") }
+                                    IconButton(onClick = { viewModel.setThemeMode(when (themeMode) { "system" -> "light"; "light" -> "dark"; else -> "system" }) }) {
+                                        Icon(if (isDark) Icons.Default.LightMode else Icons.Default.DarkMode, "Switch theme")
                                     }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        QuickActionCard(
-                                            title = "Image Note",
-                                            subtitle = "Capture notes from images",
-                                            icon = Icons.Outlined.Image,
-                                            accent = AccentRose,
-                                            onClick = { onQuickAction("image") },
-                                            glassy = glassyUiEnabled,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        QuickActionCard(
-                                            title = "Sketch Note",
-                                            subtitle = "Draw and doodle freely",
-                                            icon = Icons.Outlined.Draw,
-                                            accent = AccentViolet,
-                                            onClick = { onQuickAction("draw") },
-                                            glassy = glassyUiEnabled,
-                                            modifier = Modifier.weight(1f)
-                                        )
+                                    IconButton(onClick = { viewModel.toggleLayout(); cat.react("Meow! A fresh view.") }) {
+                                        Icon(if (isGridLayout) Icons.Default.ViewAgenda else Icons.Default.GridView, "Layout")
                                     }
                                 }
+                                if (searchQuery.isBlank()) PaperActions(onQuickAction)
                             }
                         }
-
-                        // ── Recent notes header ───────────────────────────
-                        item(span = StaggeredGridItemSpan.FullLine, key = "recentHeader") {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(top = 14.dp)
-                            ) {
-                                Text(
-                                    if (searchQuery.isBlank()) "Recent Notes" else "Results",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = contentColor
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    "${notes.size}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                                        .padding(horizontal = 9.dp, vertical = 2.dp)
-                                )
-                                Spacer(Modifier.weight(1f))
-                                CircleIconButton(
-                                    icon = if (isGridLayout) Icons.Default.ViewAgenda else Icons.Default.GridView,
-                                    contentDescription = "Toggle layout",
-                                    onClick = { viewModel.toggleLayout() },
-                                    size = 38.dp,
-                                    containerColor = cardSurfaceColor(glassyUiEnabled)
-                                )
-                            }
                         }
-
                         // ── Tag filters ───────────────────────────────────
-                        if (tags.isNotEmpty()) {
+                        if (!pinsOnly && tags.isNotEmpty() && (showTools || searchQuery.isNotBlank() || selectedTagFilter != null)) {
                             item(span = StaggeredGridItemSpan.FullLine, key = "tags") {
                                 TagFiltersRow(
                                     tags = tags,
                                     selectedTag = selectedTagFilter,
-                                    onTagSelected = { viewModel.onTagFilterSelected(it) },
+                                    onTagSelected = { viewModel.onTagFilterSelected(it); cat.react("Mew! Narrowing it down.") },
                                     glassyUiEnabled = glassyUiEnabled,
                                     isDark = isDark
                                 )
                             }
                         }
 
-                        if (notes.isEmpty()) {
+                        if (notes.isEmpty() || (pinsOnly && pinnedNotes.isEmpty())) {
                             item(span = StaggeredGridItemSpan.FullLine, key = "empty") {
                                 EmptyStatePlaceholder(
                                     isSearching = searchQuery.isNotBlank() || selectedTagFilter != null,
@@ -343,26 +335,36 @@ fun DashboardScreen(
                         }
 
                         if (pinnedNotes.isNotEmpty()) {
-                            item(span = StaggeredGridItemSpan.FullLine, key = "pinnedHeader") {
-                                SectionHeader(text = "Pinned", icon = Icons.Default.PushPin)
+                            if (!pinsOnly) item(span = StaggeredGridItemSpan.FullLine, key = "pinnedHeader") {
+                                Row(Modifier.fillMaxWidth().clickable { pinsOnly = true; cat.react("Mrrp! Your favourites.") }, verticalAlignment = Alignment.CenterVertically) {
+                                    PaperSection("Pinned", pinnedNotes.size)
+                                    if (pinnedNotes.size > 2) {
+                                        Spacer(Modifier.weight(1f))
+                                        Icon(Icons.Default.ChevronRight,"All pinned notes")
+                                    }
+                                }
                             }
-                            items(pinnedNotes, key = { it.note.id }) { noteWithTags ->
+                            if (pinsOnly) item(span = StaggeredGridItemSpan.FullLine) { Spacer(Modifier.height(10.dp)) }
+                            items(if (pinsOnly || searchQuery.isNotBlank() || selectedTagFilter != null) pinnedNotes else pinnedNotes.take(2), key = { it.note.id }) { noteWithTags ->
                                 NoteListItem(
                                     noteWithTags = noteWithTags,
                                     isGrid = isGridLayout,
                                     glassy = glassyUiEnabled,
                                     onClick = { openNote(noteWithTags) },
                                     onLongClick = { selectedNoteForActions = noteWithTags; showActionsBottomSheet = true },
-                                    onArchive = { viewModel.setNoteArchived(noteWithTags.note.id, true) },
-                                    onDelete = { viewModel.deleteNote(noteWithTags.note) },
+                                    onArchive = { viewModel.setNoteArchived(noteWithTags.note.id, true); cat.react("Mrrp! Into the archive.") },
+                                    onDelete = { pendingDelete = noteWithTags },
+                                    onPin = { viewModel.setNotePinned(noteWithTags.note.id, !noteWithTags.note.isPinned)
+                                    cat.react(if (noteWithTags.note.isPinned) "Mew! Back to the pile." else "Purr… I’ll keep this up top.")
+                                },
                                     modifier = Modifier.animateItem()
                                 )
                             }
                         }
                         if (regularNotes.isNotEmpty()) {
-                            if (pinnedNotes.isNotEmpty()) {
+                            run {
                                 item(span = StaggeredGridItemSpan.FullLine, key = "othersHeader") {
-                                    SectionHeader(text = "Others", icon = null)
+                                    PaperSection("Recent notes", regularNotes.size)
                                 }
                             }
                             items(regularNotes, key = { it.note.id }) { noteWithTags ->
@@ -372,8 +374,11 @@ fun DashboardScreen(
                                     glassy = glassyUiEnabled,
                                     onClick = { openNote(noteWithTags) },
                                     onLongClick = { selectedNoteForActions = noteWithTags; showActionsBottomSheet = true },
-                                    onArchive = { viewModel.setNoteArchived(noteWithTags.note.id, true) },
-                                    onDelete = { viewModel.deleteNote(noteWithTags.note) },
+                                    onArchive = { viewModel.setNoteArchived(noteWithTags.note.id, true); cat.react("Mrrp! Into the archive.") },
+                                    onDelete = { pendingDelete = noteWithTags },
+                                    onPin = { viewModel.setNotePinned(noteWithTags.note.id, !noteWithTags.note.isPinned)
+                                    cat.react(if (noteWithTags.note.isPinned) "Mew! Back to the pile." else "Purr… I’ll keep this up top.")
+                                },
                                     modifier = Modifier.animateItem()
                                 )
                             }
@@ -403,34 +408,19 @@ fun DashboardScreen(
                         contentColor = contentColor,
                         onNoteClick = { openNote(it) },
                         onNoteLongClick = { selectedNoteForActions = it; showActionsBottomSheet = true },
-                        onUnarchive = { viewModel.setNoteArchived(it.note.id, false) },
-                        onDelete = { viewModel.deleteNote(it.note) }
+                        onUnarchive = { viewModel.setNoteArchived(it.note.id, false); cat.react("Mew! Welcome back.") },
+                        onDelete = { pendingDelete = it }
                     )
                 }
             }
         }
 
-        // ── Floating pill navigation with liquid blob indicator ─────────
-        FloatingPillNavBar(
-            scrollPosition = pagerState.currentPage + pagerState.currentPageOffsetFraction,
-            items = listOf(
-                PillNavItem(Icons.Outlined.Home, "Notes", selected = pagerState.targetPage == 0) {
-                    coroutineScope.launch { pagerState.animateScrollToPage(0) }
-                },
-                PillNavItem(Icons.Outlined.TaskAlt, "To-dos", selected = pagerState.targetPage == 1) {
-                    coroutineScope.launch { pagerState.animateScrollToPage(1) }
-                },
-                PillNavItem(Icons.Outlined.Archive, "Archive", selected = pagerState.targetPage == 2) {
-                    coroutineScope.launch { pagerState.animateScrollToPage(2) }
-                },
-                PillNavItem(Icons.Default.Add, if (pagerState.targetPage == 1) "New task" else "New note", isAction = true) {
-                    if (pagerState.targetPage == 1) showAddTaskDialog = true else onNavigateToEditor(0)
-                }
-            ),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp)
+        LittleGuy(cat)
+        if (!pinsOnly) PaperBar(
+            Modifier.align(Alignment.BottomCenter), pagerState.targetPage,
+            { coroutineScope.launch { pagerState.animateScrollToPage(it) } },
+            { if (pagerState.targetPage == 1) showAddTaskDialog = true else onNavigateToEditor(0) },
+            { openVault() }
         )
     }
 
@@ -449,6 +439,7 @@ fun DashboardScreen(
                     longitude = lng
                 )
                 viewModel.saveTodo(newTodo)
+                cat.react("Mrrp! One more for the list.")
                 showAddTaskDialog = false
                 viewModel.clearGeocodingState()
             },
@@ -594,8 +585,10 @@ fun DashboardScreen(
                                 }
                             )
                         } else {
-                            viewModel.setNoteLocked(note.id, true)
-                            showActionsBottomSheet = false
+                            authenticateBiometric(context, title = "Lock note", onSuccess = {
+                                viewModel.setNoteLocked(note.id, true)
+                                showActionsBottomSheet = false
+                            }, onError = { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() })
                         }
                     }
                 )
@@ -616,7 +609,7 @@ fun DashboardScreen(
                     textColor = MaterialTheme.colorScheme.error,
                     iconColor = MaterialTheme.colorScheme.error,
                     onClick = {
-                        viewModel.deleteNote(note)
+                        pendingDelete = selectedNoteForActions
                         showActionsBottomSheet = false
                     }
                 )
@@ -628,106 +621,6 @@ fun DashboardScreen(
 // ─────────────────────────────────────────────────────────────────────────────
 // Header / sections
 // ─────────────────────────────────────────────────────────────────────────────
-
-@Composable
-private fun DashboardHeader(
-    themeMode: String,
-    contentColor: Color,
-    glassy: Boolean,
-    onThemeClick: () -> Unit,
-    onSettingsClick: () -> Unit,
-    onSecretLongPress: () -> Unit
-) {
-    val greeting = remember {
-        when (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) {
-            in 5..11 -> "Good morning"
-            in 12..16 -> "Good afternoon"
-            in 17..21 -> "Good evening"
-            else -> "Hello, night owl"
-        }
-    }
-    val today = remember {
-        java.text.SimpleDateFormat("EEEE, d MMM", java.util.Locale.getDefault()).format(java.util.Date())
-    }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp, bottom = 8.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .pointerInput(Unit) { detectTapGestures(onLongPress = { onSecretLongPress() }) }
-        ) {
-            Text(
-                "$greeting 👋",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = contentColor
-            )
-            Text(
-                today,
-                style = MaterialTheme.typography.bodySmall,
-                color = contentColor.copy(alpha = 0.55f)
-            )
-        }
-        CircleIconButton(
-            icon = when (themeMode) {
-                "light" -> Icons.Default.LightMode
-                "dark" -> Icons.Default.DarkMode
-                else -> Icons.Default.BrightnessAuto
-            },
-            contentDescription = "Switch theme",
-            onClick = onThemeClick,
-            containerColor = cardSurfaceColor(glassy)
-        )
-        Spacer(Modifier.width(10.dp))
-        CircleIconButton(
-            icon = Icons.Outlined.Settings,
-            contentDescription = "Settings",
-            onClick = onSettingsClick,
-            containerColor = cardSurfaceColor(glassy)
-        )
-    }
-}
-
-@Composable
-private fun TodoHeader(pending: Int, total: Int, contentColor: Color, onAdd: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp)
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("My Tasks", style = MaterialTheme.typography.headlineMedium, color = contentColor)
-            Text(
-                if (total == 0) "Nothing planned yet" else "$pending of $total pending",
-                style = MaterialTheme.typography.bodyMedium,
-                color = contentColor.copy(alpha = 0.55f)
-            )
-        }
-        CircleIconButton(
-            icon = Icons.Default.Add,
-            contentDescription = "Add task",
-            onClick = onAdd,
-            containerColor = MaterialTheme.colorScheme.primary,
-            tint = Color.White
-        )
-    }
-    if (total > 0) {
-        LinearProgressIndicator(
-            progress = { (total - pending).toFloat() / total },
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-            strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-                .height(6.dp)
-        )
-    }
-}
 
 @Composable
 private fun ArchiveTabContent(
@@ -747,7 +640,7 @@ private fun ArchiveTabContent(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .statusBarsPadding()
+            .statusBarsPadding().paperDots(contentColor)
     ) {
         // Archive Header
         Row(
@@ -757,14 +650,7 @@ private fun ArchiveTabContent(
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Archive",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 28.sp
-                    ),
-                    color = contentColor
-                )
+                PaperTitle("Archive")
                 Text(
                     text = if (archivedNotes.isEmpty()) "No archived notes" else "${archivedNotes.size} notes archived",
                     style = MaterialTheme.typography.bodySmall,
@@ -821,7 +707,7 @@ private fun ArchiveTabContent(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Notes you archive will appear here.\nSwipe right on a note to archive it.",
+                        text = "Notes you archive will appear here.\nTap the archive icon on a note to move it here.",
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         color = contentColor.copy(alpha = 0.5f)
@@ -831,7 +717,7 @@ private fun ArchiveTabContent(
         } else {
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(if (isGridLayout) 2 else 1),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 130.dp),
+                contentPadding = PaddingValues(start = 15.dp, end = 15.dp, top = 6.dp, bottom = 130.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalItemSpacing = 12.dp,
                 modifier = Modifier.fillMaxSize()
@@ -862,6 +748,7 @@ private fun NoteListItem(
     onLongClick: () -> Unit,
     onArchive: () -> Unit,
     onDelete: () -> Unit,
+    onPin: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (isGrid) {
@@ -870,6 +757,9 @@ private fun NoteListItem(
             onClick = onClick,
             onLongClick = onLongClick,
             glassyUiEnabled = glassy,
+            onPin = onPin,
+            onArchiveCard = if (onPin != null) onArchive else null,
+            onDeleteCard = if (onPin != null) onDelete else null,
             modifier = modifier
         )
     } else {
@@ -886,7 +776,7 @@ private fun NoteListItem(
     }
 }
 
-private fun authenticateBiometric(
+internal fun authenticateBiometric(
     context: Context,
     title: String = "Private Vault Verification",
     subtitle: String = "Confirm your biometric credentials",
@@ -896,7 +786,7 @@ private fun authenticateBiometric(
     val executor = ContextCompat.getMainExecutor(context)
     val activity = context as? androidx.fragment.app.FragmentActivity
     if (activity == null) {
-        onSuccess()
+        onError("Authentication unavailable")
         return
     }
 
@@ -938,6 +828,7 @@ fun SearchBarField(
     glassyUiEnabled: Boolean = false,
     isDark: Boolean = false,
     modifier: Modifier = Modifier,
+    onOptions: (() -> Unit)? = null,
     onMicClick: (() -> Unit)? = null
 ) {
     val content = appContentColor(glassyUiEnabled)
@@ -945,9 +836,9 @@ fun SearchBarField(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(41.dp)
             .clip(CircleShape)
-            .background(cardSurfaceColor(glassyUiEnabled))
+            .background(content.copy(alpha = .065f))
             .then(
                 if (glassyUiEnabled || isDark) Modifier.border(1.dp, content.copy(alpha = 0.08f), CircleShape) else Modifier
             )
@@ -963,9 +854,9 @@ fun SearchBarField(
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) {
                 Text(
-                    "Search notes, tags…",
+                    "Search notes and tags",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = content.copy(alpha = 0.4f)
+                    color = content.copy(alpha = .78f)
                 )
             }
             BasicTextField(
@@ -981,6 +872,10 @@ fun SearchBarField(
             IconButton(onClick = { onQueryChange("") }) {
                 Icon(Icons.Default.Close, contentDescription = "Clear search", tint = content.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
             }
+        } else if (onOptions != null) {
+            Box(Modifier.size(29.dp).clip(RoundedCornerShape(7.dp))
+                .background(MaterialTheme.colorScheme.surface).clickable(onClickLabel = "Search options", onClick = onOptions),
+                contentAlignment = Alignment.Center) { Text("/", fontWeight = FontWeight.Bold) }
         } else if (onMicClick != null) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -1148,9 +1043,9 @@ fun SectionHeader(
             Spacer(modifier = Modifier.width(6.dp))
         }
         Text(
-            text = text.uppercase(),
-            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f)
+            text = text,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 19.sp),
+            color = MaterialTheme.colorScheme.onBackground
         )
     }
 }
@@ -1170,7 +1065,7 @@ fun SwipeableNoteCard(
         confirmValueChange = { value ->
             when (value) {
                 SwipeToDismissBoxValue.StartToEnd -> { onSwipeArchive(); true }
-                SwipeToDismissBoxValue.EndToStart -> { onSwipeDelete(); true }
+                SwipeToDismissBoxValue.EndToStart -> { onSwipeDelete(); false }
                 else -> false
             }
         },
@@ -1214,5 +1109,16 @@ fun SwipeableNoteCard(
             onLongClick = onLongClick,
             glassyUiEnabled = glassyUiEnabled,
         )
+    }
+}
+
+@Composable
+private fun PaperSection(label: String, count: Int) {
+    Row(Modifier.padding(start = 2.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.Black)
+        Spacer(Modifier.width(7.dp))
+        Text(count.toString(), fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = .09f), CircleShape)
+                .padding(horizontal = 7.dp, vertical = 1.dp))
     }
 }

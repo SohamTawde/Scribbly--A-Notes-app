@@ -25,8 +25,6 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.File
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 
 @Composable
 fun OcrScannerDialog(
@@ -35,7 +33,9 @@ fun OcrScannerDialog(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
+    val provider = remember { ProcessCameraProvider.getInstance(context) }
+    val preview = remember { androidx.camera.core.Preview.Builder().build() }
+    var disposed by remember { mutableStateOf(false) }
     
     var imageCapture: ImageCapture? by remember { mutableStateOf(null) }
     var isProcessing by remember { mutableStateOf(false) }
@@ -52,15 +52,17 @@ fun OcrScannerDialog(
                 AndroidView(
                     factory = { ctx ->
                         val previewView = PreviewView(ctx)
-                        val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
+                        val cameraProviderFuture = provider
                         
                         cameraProviderFuture.addListener({
-                            val cameraProvider = cameraProviderFuture.get()
-                            
-                            val preview = androidx.camera.core.Preview.Builder().build().also {
-                                it.setSurfaceProvider(previewView.surfaceProvider)
+                            if (disposed) return@addListener
+                            val cameraProvider = runCatching { cameraProviderFuture.get() }.getOrNull()
+                            if (cameraProvider == null) {
+                                android.widget.Toast.makeText(ctx,"Camera unavailable",android.widget.Toast.LENGTH_SHORT).show()
+                                onDismiss()
+                                return@addListener
                             }
-                            
+                            preview.setSurfaceProvider(previewView.surfaceProvider)
                             imageCapture = ImageCapture.Builder()
                                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                                 .build()
@@ -68,7 +70,6 @@ fun OcrScannerDialog(
                             val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
                             
                             try {
-                                cameraProvider.unbindAll()
                                 cameraProvider.bindToLifecycle(
                                     lifecycleOwner,
                                     cameraSelector,
@@ -76,7 +77,8 @@ fun OcrScannerDialog(
                                     imageCapture
                                 )
                             } catch (e: Exception) {
-                                Log.e("CameraX", "Binding failed", e)
+                                android.widget.Toast.makeText(ctx,"Cannot open the camera",android.widget.Toast.LENGTH_SHORT).show()
+                                onDismiss()
                             }
                         }, ContextCompat.getMainExecutor(ctx))
                         
@@ -121,19 +123,21 @@ fun OcrScannerDialog(
                                         override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
                                             val savedUri = Uri.fromFile(photoFile)
                                             processImageWithMlKit(context, savedUri) { text ->
+                                                photoFile.delete()
+                                                if (disposed) return@processImageWithMlKit
                                                 isProcessing = false
                                                 if (text.isNotBlank()) {
                                                     onTextScanned(text)
                                                     onDismiss()
                                                 } else {
-                                                    Log.d("OCR", "No text detected")
+                                                    android.widget.Toast.makeText(context,"No text detected. Try again.",android.widget.Toast.LENGTH_SHORT).show()
                                                 }
                                             }
                                         }
 
                                         override fun onError(exception: ImageCaptureException) {
                                             isProcessing = false
-                                            Log.e("CameraX", "Photo capture failed", exception)
+                                            photoFile.delete()
                                         }
                                     }
                                 )
@@ -151,20 +155,24 @@ fun OcrScannerDialog(
     
     DisposableEffect(Unit) {
         onDispose {
-            cameraExecutor.shutdown()
+            disposed = true
+            if (provider.isDone) runCatching {
+                provider.get().unbind(preview)
+                imageCapture?.let { provider.get().unbind(it) }
+            }
         }
     }
 }
 
-private fun processImageWithMlKit(context: Context, imageUri: Uri, onComplete: (String) -> Unit) {
+internal fun processImageWithMlKit(context: Context, imageUri: Uri, onComplete: (String) -> Unit) {
     try {
         val image = InputImage.fromFilePath(context, imageUri)
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         
         recognizer.process(image)
+            .addOnCompleteListener { recognizer.close() }
             .addOnSuccessListener { visionText ->
-                val filteredText = filterKeyboardNoise(visionText.text)
-                onComplete(filteredText)
+                onComplete(visionText.text.trim())
             }
             .addOnFailureListener { e ->
                 Log.e("MLKit", "Text recognition failed", e)
@@ -174,19 +182,4 @@ private fun processImageWithMlKit(context: Context, imageUri: Uri, onComplete: (
         Log.e("MLKit", "Failed to load image", e)
         onComplete("")
     }
-}
-
-private fun filterKeyboardNoise(text: String): String {
-    val keysRegex = Regex(
-        "(?i)\\b(ctrl|crtl|crv|esc|del|delete|delote|caps\\s*lock|alt|shift|tab|enter|insert|home|end|page\\s*up|page\\s*down|pgup|pgdn|fn|f[1-9]|f1[0-2])\\b"
-    )
-    val combinationsRegex = Regex("(?i)\\b(ctrl|crtl|alt|shift|ot)\\s*[+\\-_]\\s*[a-z0-9_]+\\b")
-    
-    var cleaned = text.replace(combinationsRegex, "")
-    cleaned = cleaned.replace(keysRegex, "")
-    
-    return cleaned.lines()
-        .map { it.trim() }
-        .filter { it.isNotBlank() }
-        .joinToString("\n")
 }

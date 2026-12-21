@@ -11,11 +11,11 @@ interface NoteDao {
     fun getNotesFlow(): Flow<List<NoteWithTags>>
 
     @Transaction
-    @Query("SELECT * FROM notes WHERE isArchived = 1 ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM notes WHERE isArchived = 1 AND isLocked = 0 ORDER BY updatedAt DESC")
     fun getArchivedNotesFlow(): Flow<List<NoteWithTags>>
 
     @Transaction
-    @Query("SELECT * FROM notes WHERE isLocked = 1 AND isArchived = 0 ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM notes WHERE isLocked = 1 ORDER BY updatedAt DESC")
     fun getLockedNotesFlow(): Flow<List<NoteWithTags>>
 
     @Transaction
@@ -61,7 +61,7 @@ interface NoteDao {
     @Transaction
     @Query("""
         SELECT * FROM notes 
-        WHERE isArchived = 0 
+        WHERE isArchived = 0 AND isLocked = 0
           AND (title LIKE '%' || :query || '%' OR content LIKE '%' || :query || '%') 
         ORDER BY isPinned DESC, updatedAt DESC
     """)
@@ -71,7 +71,7 @@ interface NoteDao {
     @Query("""
         SELECT DISTINCT n.* FROM notes n
         INNER JOIN note_tag_cross_ref ref ON n.id = ref.noteId
-        WHERE n.isArchived = 0 
+        WHERE n.isArchived = 0 AND n.isLocked = 0
           AND ref.tagName = :tagName
           AND (n.title LIKE '%' || :query || '%' OR n.content LIKE '%' || :query || '%')
         ORDER BY n.isPinned DESC, n.updatedAt DESC

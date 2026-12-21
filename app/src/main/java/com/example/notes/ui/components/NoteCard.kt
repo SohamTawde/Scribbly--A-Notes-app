@@ -15,8 +15,18 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.runtime.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.CalendarToday
@@ -54,26 +64,41 @@ fun NoteCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     glassyUiEnabled: Boolean = false,
-    onMoreClick: (() -> Unit)? = null
+    onMoreClick: (() -> Unit)? = null,
+    onPin: (() -> Unit)? = null,
+    onArchiveCard: (() -> Unit)? = null,
+    onDeleteCard: (() -> Unit)? = null
 ) {
     val note = noteWithTags.note
     val tags = noteWithTags.tags
     val isDark = isAppInDarkTheme()
 
+    val sketch = if (!note.isLocked && note.imageUri == null) note.scribblePath?.let { sketchThumbnail(it) } else null
+    val scene = sketch?.scene == true || note.imageUri != null
     val cardColor = when {
+        note.color == 0 && scene -> paperCardColor(3L,isDark)
+        note.color == 0 && sketch != null -> paperCardColor(2L,isDark)
         glassyUiEnabled && note.color == 0 -> cardSurfaceColor(true)
         glassyUiEnabled -> getNoteBackgroundColor(note.color).copy(alpha = if (isDark) 0.35f else 0.65f)
+        note.color == 0 -> paperCardColor(note.id,isDark)
         else -> getNoteBackgroundColor(note.color)
     }
     val border = when {
         glassyUiEnabled -> BorderStroke(1.dp, Color.White.copy(alpha = if (isDark) 0.14f else 0.6f))
-        isDark && note.color == 0 -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        isDark && note.color == 0 -> BorderStroke(1.dp, Color.White.copy(alpha = .24f))
         else -> null
     }
     val onColor = if (glassyUiEnabled) appContentColor(true) else getNoteOnColor(note.color)
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val pinTilt = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(note.id, note.isPinned, isPressed) {
+        if (note.isPinned && onPin != null) {
+            if (isPressed || pinTilt.value == 0f) pinTilt.snapTo(if (note.id % 2 == 0L) 5f else -5f)
+            pinTilt.animateTo(0f,spring(dampingRatio = .22f, stiffness = 90f))
+        } else pinTilt.snapTo(0f)
+    }
     val scale by animateFloatAsState(
         targetValue = if (isPressed) 0.97f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
@@ -81,13 +106,18 @@ fun NoteCard(
     )
 
     Card(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = cardColor),
         border = border,
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = modifier
             .fillMaxWidth()
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .graphicsLayer {
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.88f,.1f)
+                rotationZ = pinTilt.value
+                scaleX = scale
+                scaleY = scale
+            }
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -101,26 +131,10 @@ fun NoteCard(
                 return@CompositionLocalProvider
             }
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Image / scribble thumbnail
-                val thumb = note.imageUri ?: note.scribblePath
-                if (thumb != null) {
-                    AsyncImage(
-                        model = File(thumb),
-                        contentDescription = "Note image",
-                        contentScale = if (note.imageUri != null) ContentScale.Crop else ContentScale.Fit,
-                        modifier = Modifier
-                            .padding(start = 8.dp, end = 8.dp, top = 8.dp)
-                            .fillMaxWidth()
-                            .height(120.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(if (note.imageUri != null) Color.Transparent else Color.White)
-                    )
-                }
-
-                Column(modifier = Modifier.padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 14.dp)) {
+                Column(modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 4.dp)) {
                     // Title row + more button
                     Row(verticalAlignment = Alignment.Top) {
-                        if (note.isPinned) {
+                        if (note.isPinned && onPin == null) {
                             Icon(
                                 Icons.Default.PushPin, contentDescription = "Pinned",
                                 tint = MaterialTheme.colorScheme.primary,
@@ -129,12 +143,18 @@ fun NoteCard(
                         }
                         Text(
                             text = note.title.ifBlank { "Untitled" },
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 17.sp, letterSpacing = (-.35).sp),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).padding(top = 1.dp)
+                            modifier = Modifier.weight(1f).padding(top = 4.dp)
                         )
-                        Box(
+                        if (onPin != null) {
+                            androidx.compose.material3.IconButton(onPin, Modifier.size(27.dp)) {
+                                Icon(if (note.isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
+                                    if (note.isPinned) "Unpin" else "Pin", Modifier.rotate(42f).size(18.dp),
+                                    tint = if (note.isPinned) MaterialTheme.colorScheme.primary else onColor.copy(alpha = .65f))
+                            }
+                        } else Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .padding(start = 4.dp)
@@ -147,6 +167,37 @@ fun NoteCard(
                         }
                     }
 
+                }
+                if (note.imageUri != null) {
+                    AsyncImage(
+                        model = com.example.notes.data.local.VaultMedia.image(note.imageUri),
+                        contentDescription = "Note photo", contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1.12f)
+                    )
+                } else if (note.scribblePath != null) {
+                    if (sketch?.scene == true) {
+                        val ratio = sketch.image.width.toFloat()/sketch.image.height
+                        androidx.compose.foundation.Image(sketch.image, "Landscape sketch",
+                            Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(.75f,1.65f)),
+                            contentScale = ContentScale.Fit)
+                    } else {
+                        Box(Modifier.padding(horizontal = 10.dp,vertical = 5.dp).fillMaxWidth()
+                            .aspectRatio(1.54f).drawWithContent {
+                                val step = 11.dp.toPx()
+                                val rule = onColor.copy(alpha = .11f)
+                                for (x in 0..(size.width/step).toInt())
+                                    drawLine(rule,Offset(x*step,0f),Offset(x*step,size.height))
+                                for (y in 0..(size.height/step).toInt())
+                                    drawLine(rule,Offset(0f,y*step),Offset(size.width,y*step))
+                                drawContent()
+                            }) {
+                            if (sketch != null) androidx.compose.foundation.Image(sketch.image,"Sketch",
+                                Modifier.fillMaxSize().padding(7.dp), contentScale = ContentScale.Fit)
+                        }
+                    }
+                }
+                Column(Modifier.padding(start = 10.dp,end = 4.dp,bottom = 4.dp)) {
+                    note.audioFilePath?.let { VoicePreview(it) }
                     // Content preview with checklist rendering
                     val previewLines = remember(note.content) { buildPreview(note.content) }
                     if (previewLines.isNotEmpty()) {
@@ -179,7 +230,7 @@ fun NoteCard(
                                     is PreviewLine.Text -> Text(
                                         line.text,
                                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
-                                        color = onColor.copy(alpha = 0.65f),
+                                        color = onColor.copy(alpha = .92f),
                                         maxLines = 3,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -188,49 +239,44 @@ fun NoteCard(
                         }
                     }
 
-                    // Tags
-                    if (tags.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(end = 6.dp)
-                        ) {
-                            tags.take(3).forEach { tag ->
-                                val tagColor = if (tag.color != 0) Color(tag.color) else onColor.copy(alpha = 0.2f)
-                                Text(
-                                    text = tag.name,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                    color = onColor.copy(alpha = 0.85f),
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (note.color == 0 && !glassyUiEnabled) tagColor.copy(alpha = if (isDark) 0.22f else 0.35f)
-                                            else Color.White.copy(alpha = if (isDark) 0.12f else 0.7f)
-                                        )
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            val label = tags.firstOrNull()?.name ?: when {
+                                scene -> "Artwork"
+                                note.scribblePath != null -> "Sketchbook"
+                                note.audioFilePath != null -> "Audio"
+                                note.imageUri != null -> "Photo"
+                                previewLines.any { it is PreviewLine.Task } -> "List"
+                                else -> null
+                            }
+                            label?.let {
+                                Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    fontSize = 9.sp, lineHeight = 12.sp, letterSpacing = (-.25).sp, fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.background(Color.White.copy(alpha = if (isDark) .16f else .65f), CircleShape)
+                                        .padding(horizontal = 5.dp, vertical = 4.dp))
                             }
                         }
-                    }
-
-                    // Footer: media + date
-                    Spacer(Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 6.dp)) {
-                        if (note.audioFilePath != null) MediaDot(Icons.Outlined.GraphicEq, onColor)
-                        if (note.scribblePath != null && note.imageUri != null) MediaDot(Icons.Outlined.Draw, onColor)
-                        Spacer(Modifier.weight(1f))
-                        Icon(
-                            Icons.Outlined.CalendarToday, contentDescription = null,
-                            tint = onColor.copy(alpha = 0.45f),
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = relativeTime(note.updatedAt),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
-                            color = onColor.copy(alpha = 0.5f)
-                        )
+                        if (onArchiveCard != null && onDeleteCard != null) {
+                            androidx.compose.material3.IconButton(onArchiveCard, Modifier.size(27.dp, 34.dp)) {
+                                Icon(Icons.Outlined.Archive, "Archive", Modifier.size(16.dp))
+                            }
+                            androidx.compose.material3.IconButton(onDeleteCard, Modifier.size(27.dp, 34.dp)) {
+                                Icon(Icons.Outlined.Delete, "Delete note", Modifier.size(16.dp))
+                            }
+                        } else {
+                            Icon(
+                                Icons.Outlined.CalendarToday, contentDescription = null,
+                                tint = onColor.copy(alpha = 0.45f),
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = relativeTime(note.updatedAt),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
+                                color = onColor.copy(alpha = 0.5f)
+                            )
+                        }
                     }
                 }
             }
@@ -319,4 +365,58 @@ private fun relativeTime(time: Long): String {
     val now = System.currentTimeMillis()
     return if (now - time < DateUtils.MINUTE_IN_MILLIS) "Just now"
     else DateUtils.getRelativeTimeSpanString(time, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
+}
+
+@Composable
+private fun VoicePreview(path: String) {
+    var player by remember(path) { mutableStateOf<android.media.MediaPlayer?>(null) }
+    var playing by remember(path) { mutableStateOf(false) }
+    var duration by remember(path) { mutableIntStateOf(0) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
+        if (playing) {
+            player?.pause()
+            playing = false
+        }
+    }
+    DisposableEffect(path) {
+        val audio = android.media.MediaPlayer()
+        runCatching {
+            com.example.notes.data.local.VaultMedia.play(audio, path)
+            audio.setOnPreparedListener { duration = it.duration / 1000; player = it }
+            audio.setOnCompletionListener { playing = false }
+            audio.setOnErrorListener { _, _, _ -> playing = false; player = null; true }
+            audio.prepareAsync()
+        }
+        onDispose { audio.release() }
+    }
+    val purple = MaterialTheme.colorScheme.primary
+    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = {
+            val audio = player
+            if (audio == null) android.widget.Toast.makeText(context, "Recording unavailable", android.widget.Toast.LENGTH_SHORT).show()
+            else {
+                if (playing) audio.pause() else audio.start()
+                playing = !playing
+            }
+        }, modifier = Modifier.size(29.dp).background(Color.White.copy(alpha = .55f), CircleShape)) {
+            Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause" else "Play", tint = purple)
+        }
+        Canvas(Modifier.weight(1f).padding(horizontal = 7.dp).height(26.dp)) {
+            val bars = listOf(3,6,9,6,12,7,4,5,9,11,7,5,3)
+            bars.forEachIndexed { i, h ->
+                val x = (i + .5f) * size.width / bars.size
+                drawLine(purple, Offset(x,center.y-h.dp.toPx()), Offset(x,center.y+h.dp.toPx()),2.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+        }
+        Text("%d:%02d".format(duration / 60, duration % 60), fontSize = 12.sp)
+    }
+}
+
+private val dayPaper = listOf(0xFFFFEA91,0xFFE2D5FF,0xFFC7F0DB,0xFFFFD5E0,0xFFFFDEBF,0xFFD3EAFF)
+private val nightPaper = listOf(0xFF866D40,0xFF655282,0xFF405D5D,0xFF75465B,0xFF754E42,0xFF426281)
+
+internal fun paperCardColor(id: Long, dark: Boolean): Color {
+    val colors = if (dark) nightPaper else dayPaper
+    return Color(colors[Math.floorMod(id - 1L, colors.size.toLong()).toInt()])
 }
