@@ -366,6 +366,7 @@ async function change(apply) {
   apply(tx.objectStore('notes'));
   await finished;
   channel?.postMessage('changed');
+  window.dispatchEvent(new Event('scribbly-change'));
   await refresh();
 }
 function put(note) {
@@ -1162,6 +1163,7 @@ function setupLittleGuy(){
     return replies[action];
   }
   const events={
+    synced:['Notes in step, meow!','Prrr… your notebook is up to date.'],
     'saved-text':['Purrfect. Tucked away.','Saved! I’ll guard it.'],
     'saved-sketch':['A masterpiece! I kept my paws off the paint.'],
     'saved-image':['A picture for the gallery.'],

@@ -16,7 +16,7 @@ import androidx.navigation3.ui.NavDisplay
 import com.example.notes.ui.screens.ArchiveScreen
 import com.example.notes.ui.screens.DashboardScreen
 import com.example.notes.ui.screens.EditorScreen
-import com.example.notes.ui.screens.SplashScreen
+import com.example.notes.ui.screens.NotebookLaunch
 import com.example.notes.ui.screens.VaultScreen
 import com.example.notes.ui.viewmodel.NoteViewModel
 
@@ -69,7 +69,7 @@ fun MainNavigation(viewModel: NoteViewModel) {
         },
         entryProvider = entryProvider {
             entry<Splash> {
-                SplashScreen(
+                NotebookLaunch(
                     onSplashComplete = {
                         backStack.clear()
                         backStack.add(Main)

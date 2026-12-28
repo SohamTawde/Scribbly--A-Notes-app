@@ -82,6 +82,21 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            val accountContext = androidx.compose.ui.platform.LocalContext.current
+            SettingsCard(glassyUiEnabled = glassyUiEnabled, isDark = isDark) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        com.example.notes.AccountDialog(accountContext, isDark).show()
+                    }.padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Account & sync", style = MaterialTheme.typography.titleMedium)
+                        Text("Your profile, encrypted notes and devices", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("›", style = MaterialTheme.typography.headlineSmall)
+                }
+            }
             // Theme Mode Section Card
             SettingsCard(glassyUiEnabled = glassyUiEnabled, isDark = isDark) {
                 Column(

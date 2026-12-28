@@ -294,3 +294,8 @@ footer .brand{font-size:27px}
   :root{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
+
+#colors [data-ink="#241f35"]{--ink-color:#241f35}
+#colors [data-ink="#6640db"]{--ink-color:#6640db}
+#colors [data-ink="#cf3c63"]{--ink-color:#cf3c63}
+#colors [data-ink="#007668"]{--ink-color:#007668}

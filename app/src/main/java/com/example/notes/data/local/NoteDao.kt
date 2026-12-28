@@ -5,6 +5,15 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface NoteDao {
+    @Transaction
+    @Query("SELECT * FROM notes WHERE isLocked = 0 AND imageUri IS NULL AND audioFilePath IS NULL AND scribblePath IS NULL ORDER BY id")
+    suspend fun syncText(): List<NoteWithTags>
+
+    @Query("SELECT * FROM sync_links")
+    suspend fun syncLinks(): List<SyncLink>
+
+    @Insert
+    suspend fun addSyncLink(link: SyncLink): Long
 
     @Transaction
     @Query("SELECT * FROM notes WHERE isArchived = 0 AND isLocked = 0 ORDER BY isPinned DESC, updatedAt DESC")

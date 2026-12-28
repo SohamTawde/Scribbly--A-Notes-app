@@ -156,7 +156,7 @@ for (const button of modes) {
 }
 for (const button of colors) {
   button.onclick = () => {
-    ink = button.style.getPropertyValue('--ink-color');
+    ink = button.dataset.ink;
     text.style.color = ink;
     select(colors, button);
   };
