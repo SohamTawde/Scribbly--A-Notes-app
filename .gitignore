@@ -69,6 +69,7 @@ WhatsApp Image*
 /website/downloads/
 
 # Server secrets and local account builds
+*.env
 .env
 .env.*
 *.p12
