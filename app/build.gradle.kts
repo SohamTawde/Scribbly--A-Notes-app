@@ -56,6 +56,10 @@ kotlin {
 }
 
 dependencies {
+    // Google account picker. WebView never loads a remote sign-in page.
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.2.1")
   implementation("com.google.crypto.tink:tink-android:1.16.0")
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
@@ -125,3 +129,18 @@ ksp {
 }
 
 
+
+// Local development only. Never include a private key, Mongo credentials or a CA in a release.
+val accountAssets = tasks.register<Sync>("prepareAccountAssets") {
+    from("../accounts/public") { include("*.js", "account.css") }
+    from("../website/app/backup.js")
+    into(layout.buildDirectory.dir("generated/account-ui/account"))
+}
+val accountIssuer = tasks.register<Sync>("prepareAccountIssuer") {
+    val home = System.getenv("LOCALAPPDATA")
+    if (home != null) from("$home/SCRIBBLY-Local/issuer.crt")
+    into(layout.buildDirectory.dir("generated/account-debug/account"))
+}
+android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/account-ui").get().asFile)
+android.sourceSets.getByName("debug").assets.srcDir(layout.buildDirectory.dir("generated/account-debug").get().asFile)
+tasks.named("preBuild").configure { dependsOn(accountAssets, accountIssuer) }

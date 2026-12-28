@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [NoteEntity::class, TagEntity::class, NoteTagCrossRef::class, TodoEntity::class], version = 4, exportSchema = false)
+@Database(entities = [NoteEntity::class, TagEntity::class, NoteTagCrossRef::class, TodoEntity::class, SyncLink::class], version = 5, exportSchema = false)
 abstract class NoteDatabase : RoomDatabase() {
     abstract fun noteDao(): NoteDao
     abstract fun todoDao(): TodoDao
@@ -25,7 +25,7 @@ abstract class NoteDatabase : RoomDatabase() {
                     "notes_database"
                 )
                 .addCallback(DatabaseCallback())
-                .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
                 INSTANCE = instance
                 instance
@@ -60,6 +60,13 @@ abstract class NoteDatabase : RoomDatabase() {
                     db.execSQL("UPDATE notes SET ${names.joinToString { "$it = ?" }} WHERE id = ?",
                         row.toTypedArray<Any?>() + last)
                 }
+            }
+        }
+
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE sync_links (noteId INTEGER NOT NULL PRIMARY KEY, remoteId TEXT NOT NULL)")
+                db.execSQL("CREATE UNIQUE INDEX index_sync_links_remoteId ON sync_links(remoteId)")
             }
         }
 

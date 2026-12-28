@@ -93,7 +93,7 @@ Popups appear inside Scribbly. If you close the app or switch tabs, overdue remi
 
 ## Backups
 
-**Each library lives on its own device.** There is no automatic sync. The Windows app and web app use IndexedDB, and each browser profile and site address has its own storage. Export a copy before clearing site data, changing addresses, or moving computers.
+**Each library lives on its own device.** Encrypted sync is optional in the local account preview. The Windows app and web app use IndexedDB, and each browser profile and site address has its own storage. Export a copy before clearing site data, changing addresses, or moving computers.
 
 1. In **Settings**, enter and confirm a unique password of at least 12 characters, then choose **Export backup**.
 2. Store the encrypted JSON and password separately. The backup includes attachments and trash. A lost password cannot be recovered.
@@ -121,3 +121,9 @@ Run <code>.\gradlew.bat :app:testDebugUnitTest</code> for unit tests. On a conne
 ---
 
 Made by [Soham Tawde](https://github.com/SohamTawde) · [All rights reserved](LICENSE) · [DM Sans](website/fonts/dm-sans-LICENSE.txt) and [Caveat](website/fonts/caveat-LICENSE.txt) under the SIL Open Font License.
+
+## Optional account service (private preview)
+
+Try [local accounts and encrypted sync](accounts/LOCAL.md) on Windows, web and Android debug builds. Android sync is limited to unlocked plain text while the account panel is open. Local use still works offline without signing in.
+
+[Google sign-in setup](accounts/LOCAL.md#5-optional-google-sign-in) is available for local web, Windows and Android debug builds. To keep an existing account, sign in with your password first, then use **Security & privacy → Link Google account**.
