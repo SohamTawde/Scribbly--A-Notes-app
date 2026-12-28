@@ -13,20 +13,32 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: stable
           cache: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: node --test tools/backup.test.cjs
       - run: ./windows/build.ps1
-      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 -tags production ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 -tags production ./...
         working-directory: windows
+  android-tests:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: ./gradlew.bat --no-daemon :app:testDebugUnitTest :app:assembleDebug
   account-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -39,7 +51,7 @@ jobs:
           --health-cmd "mongosh --quiet --eval 'db.runCommand({ping:1}).ok'"
           --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-go@v7
@@ -54,4 +66,4 @@ jobs:
           go mod verify
           go test -race -count=1 ./...
           go vet ./...
-          go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
