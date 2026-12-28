@@ -117,8 +117,8 @@ dependencies {
   implementation(libs.androidx.camera.lifecycle)
   implementation(libs.androidx.camera.view)
 
-  // ML Kit Text Recognition
-  implementation(libs.play.services.mlkit.text.recognition)
+  // Keep text recognition available on first use, even without a network.
+  implementation(libs.mlkit.text.recognition)
 
   // Biometrics
   implementation(libs.androidx.biometric)
